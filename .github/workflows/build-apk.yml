@@ -157,7 +157,7 @@ jobs:
             TextView pKm, status, kmT, rpT, tmT, openBtn;
             View dot;
             boolean open, right = true, reg;
-            int lastKey = -1;
+            int lastKey = -1, ivl = 4000, still;
             long lastNote;
             final Handler h = new Handler(Looper.getMainLooper());
             final Runnable tick = new Runnable() { public void run() { refresh(); h.postDelayed(this, 1000); } };
@@ -169,9 +169,14 @@ jobs:
             }
             void gps(boolean on) {
               try {
-                if (on && !reg) { getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000, 0, this); reg = true; }
+                if (on && !reg) { getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, ivl, 0, this); reg = true; }
                 else if (!on && reg) { getSystemService(LocationManager.class).removeUpdates(this); reg = false; anchor = null; }
               } catch (SecurityException e) {}
+            }
+            void setIvl(int ms) {
+              if (ms == ivl) return;
+              ivl = ms;
+              if (reg) { gps(false); gps(true); }
             }
             public IBinder onBind(Intent i) { return null; }
 
@@ -376,6 +381,8 @@ jobs:
               SharedPreferences s = p(this);
               if (s.getBoolean("paused", false)) { anchor = null; return; }
               if (acc > 40) return;
+              still = (l.hasSpeed() && l.getSpeed() < 1f) ? still + 1 : 0;
+              setIvl(still >= 6 ? 10000 : 4000);
               if (anchor == null) { anchor = l; return; }
               float d = anchor.distanceTo(l);
               if (d < Math.max(8, acc * 0.5f)) return;
