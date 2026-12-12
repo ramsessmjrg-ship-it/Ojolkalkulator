@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ojol Kalkulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome untuk Ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        grab: {
+                            DEFAULT: '#00AA6C',
+                            dark: '#008B58',
+                            light: '#00C880'
+                        },
+                        surface: {
+                            900: '#121212',
+                            800: '#1C1C1E',
+                            700: '#2C2C2E',
+                            600: '#3A3A3C'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Mencegah pull-to-refresh tidak sengaja dan meningkatkan responsivitas sentuh */
+        body {
+            background-color: #121212;
+            color: #F3F4F6;
+            overscroll-behavior-y: contain;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Animasi denyut indikator GPS aktif */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.85); opacity: 0.8; }
+            70% { transform: scale(1.4); opacity: 0; }
+            100% { transform: scale(0.85); opacity: 0; }
+        }
+        .gps-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 9999px;
+            background-color: #00AA6C;
+            animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center pb-24">
+
+    <!-- Header Aplikasi -->
+    <header class="w-full max-w-md bg-surface-800 border-b border-surface-700 sticky top-0 z-30 px-4 py-3.5 flex items-center justify-between shadow-lg">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-grab/20 border border-grab/40 flex items-center justify-center text-grab">
+                <i class="fa-solid fa-motorcycle text-lg"></i>
+            </div>
+            <div>
+                <h1 class="text-base font-bold text-white leading-tight">Ojol Kalkulator</h1>
+                <p class="text-xs text-gray-400">Vega RR • Hitung Laba Bersih</p>
+            </div>
+        </div>
+        <button onclick="toggleSettingsModal()" class="p-3 rounded-xl bg-surface-700 hover:bg-surface-600 text-gray-200 transition active:scale-95" aria-label="Pengaturan">
+            <i class="fa-solid fa-sliders text-base"></i>
+        </button>
+    </header>
+
+    <!-- Kontainer Utama -->
+    <main class="w-full max-w-md px-4 pt-4 space-y-4">
+
+        <!-- Notifikasi / Pesan Status Custom (Pengganti alert) -->
+        <div id="toast-box" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm bg-surface-700 border border-grab text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-sm font-medium transition-all">
+            <i id="toast-icon" class="fa-solid fa-circle-info text-grab text-lg"></i>
+            <span id="toast-msg">Pesan notifikasi</span>
+        </div>
+
+        <!-- Ringkasan Hari Ini -->
+        <section class="bg-surface-800 rounded-2xl p-4 border border-surface-700 shadow-md">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
+                    <i class="fa-solid fa-calendar-day text-grab"></i> Rekap Hari Ini
+                </span>
+                <span id="today-date" class="text-xs text-gray-400 font-medium"></span>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mb-3">
+                <div class="bg-surface-900/80 p-3 rounded-xl border border-surface-700/70">
+                    <p class="text-xs text-gray-400 mb-0.5">Total Laba Bersih</p>
+                    <p id="summary-net" class="text-xl font-extrabold text-grab">Rp 0</p>
+                </div>
+                <div class="bg-surface-900/80 p-3 rounded-xl border border-surface-700/70">
+                    <p class="text-xs text-gray-400 mb-0.5">Jarak & Order</p>
+                    <p class="text-lg font-bold text-white"><span id="summary-km">0.0</span> <span class="text-xs font-normal text-gray-400">km</span> • <span id="summary-orders">0</span> <span class="text-xs font-normal text-gray-400">ord</span></p>
+                </div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-gray-400 pt-2 border-t border-surface-700/60">
+                <span>Kotor: <strong id="summary-gross" class="text-gray-200">Rp 0</strong></span>
+                <span>Modal Jalan: <strong id="summary-cost" class="text-rose-400">Rp 0</strong></span>
+            </div>
+        </section>
+
+        <!-- Panel Utama Tracker GPS & Stopwatch -->
+        <section id="tracker-card" class="bg-surface-800 rounded-2xl p-5 border border-surface-700 shadow-lg space-y-5">
+            <!-- Status Sinyal GPS -->
+            <div class="flex items-center justify-between bg-surface-900 px-3.5 py-2.5 rounded-xl border border-surface-700">
+                <div class="flex items-center gap-2.5">
+                    <span id="gps-dot" class="relative w-3 h-3 rounded-full bg-gray-500 inline-block"></span>
+                    <span id="gps-status-text" class="text-xs font-medium text-gray-300">GPS Siap Digunakan</span>
+                </div>
+                <span id="gps-accuracy" class="text-[11px] text-gray-500 font-mono">Akurasi: -</span>
+            </div>
+
+            <!-- Metrik Utama: Jarak Tempuh -->
+            <div class="text-center py-2">
+                <p class="text-xs uppercase tracking-widest text-gray-400 font-semibold mb-1">Total Jarak Tempuh</p>
+                <div class="flex items-baseline justify-center gap-1.5">
+                    <span id="display-km" class="text-6xl font-extrabold tracking-tight text-white tabular-nums">0.00</span>
+                    <span class="text-xl font-bold text-grab">KM</span>
+                </div>
+<p class="mt-2 text-sm text-gray-400">Modal jalan: <strong id="live-cost" class="text-rose-400 text-xl">Rp 0</strong></p>
+<button onclick="openFull()" class="mt-3 px-4 py-2 rounded-xl bg-gray-800 text-gray-200 text-sm">&#9974; Mode Layar Penuh</button>
+            </div>
+
+            <!-- Metrik Sekunder: Stopwatch & Kecepatan Rata-rata -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-surface-900/90 p-3 rounded-xl border border-surface-700 text-center">
+                    <p class="text-[11px] uppercase tracking-wider text-gray-400 mb-1"><i class="fa-regular fa-clock mr-1 text-grab"></i>Durasi Narik</p>
+                    <p id="display-timer" class="text-xl font-bold font-mono text-white tabular-nums">00:00:00</p>
+                </div>
+                <div class="bg-surface-900/90 p-3 rounded-xl border border-surface-700 text-center">
+                    <p class="text-[11px] uppercase tracking-wider text-gray-400 mb-1"><i class="fa-solid fa-gauge-high mr-1 text-grab"></i>Rata-rata</p>
+                    <p class="text-xl font-bold font-mono text-white tabular-nums"><span id="display-speed">0.0</span> <span class="text-xs font-sans font-normal text-gray-400">km/j</span></p>
+                </div>
+            </div>
+
+            <!-- Opsi Koreksi Manual Jarak (Muncul saat sesi berjalan atau siap disesuaikan) -->
+            <div id="manual-adjust-panel" class="hidden bg-surface-900/70 p-3 rounded-xl border border-surface-700/80 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs text-gray-400"><i class="fa-solid fa-compass-drafting mr-1 text-amber-400"></i>Koreksi Jarak / Odometer:</span>
+                    <button onclick="openOdometerPrompt()" class="text-xs text-grab font-semibold underline py-1 px-2">Isi Manual</button>
+                </div>
+                <div class="grid grid-cols-4 gap-2">
+                    <button onclick="adjustDistance(-0.5)" class="py-2.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-bold text-rose-300 active:scale-95 transition">-0.5 km</button>
+                    <button onclick="adjustDistance(0.5)" class="py-2.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-bold text-emerald-300 active:scale-95 transition">+0.5 km</button>
+                    <button onclick="adjustDistance(1.0)" class="py-2.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-bold text-emerald-300 active:scale-95 transition">+1.0 km</button>
+                    <button onclick="adjustDistance(2.0)" class="py-2.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-bold text-emerald-300 active:scale-95 transition">+2.0 km</button>
+                </div>
+            </div>
+
+            <!-- Tombol Aksi Utama Besar Ramah Jempol -->
+            <div class="pt-1 space-y-2.5">
+                <button id="btn-start" onclick="startSession()" class="w-full py-4 px-6 rounded-2xl bg-grab hover:bg-grab-dark active:scale-[0.98] text-white font-extrabold text-lg shadow-lg shadow-grab/25 flex items-center justify-center gap-3 transition">
+                    <i class="fa-solid fa-play text-xl"></i>
+                    <span>MULAI NARIK</span>
+                </button>
+
+                <div id="active-controls" class="hidden grid grid-cols-3 gap-2.5">
+                    <button id="btn-pause" onclick="togglePause()" class="col-span-1 py-4 px-3 rounded-2xl bg-amber-500/20 border border-amber-500/50 text-amber-300 font-bold text-sm flex flex-col items-center justify-center gap-1 active:scale-95 transition">
+                        <i id="pause-icon" class="fa-solid fa-pause text-base"></i>
+                        <span id="pause-text">Jeda</span>
+                    </button>
+                    <button id="btn-finish" onclick="finishSession()" class="col-span-2 py-4 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-base shadow-lg shadow-rose-600/25 flex items-center justify-center gap-2.5 active:scale-[0.98] transition">
+                        <i class="fa-solid fa-flag-checkered text-lg"></i>
+                        <span>SELESAI & HITUNG</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Form Input Pendapatan (Muncul setelah klik Selesai & Hitung) -->
+        <section id="income-form-card" class="hidden bg-surface-800 rounded-2xl p-5 border-2 border-grab shadow-xl space-y-4">
+            <div class="flex items-center justify-between border-b border-surface-700 pb-3">
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-wallet text-grab"></i> Input Pendapatan Sesi
+                </h2>
+                <span id="form-session-meta" class="text-xs font-mono text-gray-400">0.00 km • 00:00</span>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label for="input-gross" class="block text-xs font-semibold text-gray-300 mb-1.5">Pendapatan Kotor Grab (Rp) <span class="text-rose-400">*</span></label>
+                    <div class="relative">
+                        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold">Rp</span>
+                        <input type="number" id="input-gross" inputmode="numeric" placeholder="Contoh: 32000" class="w-full pl-11 pr-4 py-3.5 rounded-xl bg-surface-900 border border-surface-600 focus:border-grab focus:outline-none text-white text-lg font-bold">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="input-orders" class="block text-xs font-semibold text-gray-300 mb-1.5">Jumlah Order (Opsional)</label>
+                        <input type="number" id="input-orders" inputmode="numeric" placeholder="Contoh: 3" class="w-full px-4 py-3 rounded-xl bg-surface-900 border border-surface-600 focus:border-grab focus:outline-none text-white font-semibold">
+                    </div>
+                    <div>
+                        <label for="input-final-km" class="block text-xs font-semibold text-gray-300 mb-1.5">Koreksi Total KM</label>
+                        <input type="number" id="input-final-km" step="0.01" inputmode="decimal" class="w-full px-4 py-3 rounded-xl bg-surface-900 border border-surface-600 focus:border-grab focus:outline-none text-white font-semibold">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5 pt-2">
+                <button onclick="cancelFinish()" class="w-1/3 py-3.5 rounded-xl bg-surface-700 text-gray-300 font-semibold text-sm active:scale-95 transition">Kembali</button>
+                <button onclick="calculateAndSave()" class="w-2/3 py-3.5 rounded-xl bg-grab hover:bg-grab-dark text-white font-extrabold text-base shadow-lg shadow-grab/25 active:scale-95 transition">HITUNG & SIMPAN</button>
+            </div>
+        </section>
+
+        <!-- Kartu Hasil Analisis Sesi Terbaru -->
+        <section id="result-analysis-card" class="hidden bg-surface-800 rounded-2xl p-5 border border-surface-700 shadow-xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Hasil Analisis Sesi</h3>
+                <span id="viability-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-grab/20 text-grab border border-grab/40">LAYAK</span>
+            </div>
+
+            <!-- Sorotan Laba Bersih -->
+            <div class="bg-surface-900 rounded-xl p-4 border border-surface-700 text-center">
+                <p class="text-xs text-gray-400 mb-1">Laba Bersih Didapat</p>
+                <p id="res-net-profit" class="text-3xl font-extrabold text-grab">Rp 0</p>
+                <p id="res-viability-note" class="text-xs text-gray-400 mt-1.5"></p>
+            </div>
+
+            <!-- Rincian Perhitungan -->
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between py-1.5 border-b border-surface-700/60">
+                    <span class="text-gray-400">Pendapatan Kotor</span>
+                    <span id="res-gross" class="font-semibold text-white">Rp 0</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-surface-700/60">
+                    <span class="text-gray-400">Jarak & Durasi</span>
+                    <span id="res-dist-time" class="font-medium text-gray-200">0.00 km • 0 mnt</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-surface-700/60">
+                    <span class="text-gray-400">Modal Jalan (<span id="res-rate-label">Rp 350</span>/km)</span>
+                    <span id="res-op-cost" class="font-semibold text-rose-400">- Rp 0</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 pt-2">
+                    <div class="bg-surface-900/80 p-3 rounded-xl border border-surface-700">
+                        <p class="text-[11px] text-gray-400">Laba Bersih / KM</p>
+                        <p id="res-per-km" class="text-base font-bold text-white mt-0.5">Rp 0/km</p>
+                    </div>
+                    <div class="bg-surface-900/80 p-3 rounded-xl border border-surface-700">
+                        <p class="text-[11px] text-gray-400">Laba Bersih / Jam</p>
+                        <p id="res-per-hour" class="text-base font-bold text-white mt-0.5">Rp 0/jam</p>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="resetForNewTrip()" class="w-full py-3.5 rounded-xl bg-surface-700 hover:bg-surface-600 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-95 transition">
+                <i class="fa-solid fa-rotate-right text-grab"></i> Siap Sesi Berikutnya
+            </button>
+        </section>
+
+        <!-- Riwayat Perjalanan Harian -->
+        <section class="bg-surface-800 rounded-2xl p-4 border border-surface-700 shadow-md space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-clock-rotate-left text-grab"></i> Riwayat Perjalanan
+                </h3>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="exportData('csv')" class="px-2.5 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-semibold text-gray-200 transition" title="Ekspor CSV">
+                        <i class="fa-solid fa-file-csv text-grab mr-1"></i>CSV
+                    </button>
+                    <button onclick="exportData('json')" class="px-2.5 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-semibold text-gray-200 transition" title="Ekspor JSON">
+                        <i class="fa-solid fa-code text-sky-400 mr-1"></i>JSON
+                    </button>
+                    <button onclick="confirmClearHistory()" class="p-1.5 rounded-lg bg-surface-700 hover:bg-rose-900/50 text-rose-400 text-xs transition" title="Hapus Semua Riwayat">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="history-list" class="space-y-2.5 max-h-96 overflow-y-auto pr-0.5">
+                <!-- Daftar riwayat dirender lewat JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal Pengaturan Biaya Operasional & Target -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="bg-surface-800 w-full max-w-md rounded-2xl border border-surface-700 p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-surface-700 pb-3">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-gear text-grab"></i> Pengaturan Vega RR
+                </h3>
+                <button onclick="toggleSettingsModal()" class="p-2 text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label for="setting-cost-km" class="block text-xs font-semibold text-gray-300 mb-1">Biaya Bensin & Servis per KM (Rp)</label>
+                    <input type="number" id="setting-cost-km" inputmode="numeric" class="w-full px-4 py-3 rounded-xl bg-surface-900 border border-surface-600 text-white font-bold">
+                    <p class="text-[11px] text-gray-400 mt-1">Default Rp 350/km (estimasi bensin Pertalite + ganti oli/servis rutin Vega RR).</p>
+                </div>
+                <div>
+                    <label for="setting-target-km" class="block text-xs font-semibold text-gray-300 mb-1">Target Minimal Laba Bersih per KM (Rp)</label>
+                    <input type="number" id="setting-target-km" inputmode="numeric" class="w-full px-4 py-3 rounded-xl bg-surface-900 border border-surface-600 text-white font-bold">
+                    <p class="text-[11px] text-gray-400 mt-1">Default Rp 1.000/km sebagai indikator kelayakan trip.</p>
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-2">
+                <button onclick="toggleSettingsModal()" class="w-1/2 py-3 rounded-xl bg-surface-700 text-gray-300 font-semibold text-sm">Batal</button>
+                <button onclick="saveSettings()" class="w-1/2 py-3 rounded-xl bg-grab text-white font-bold text-sm">Simpan Pengaturan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Input Manual Odometer & Konfirmasi Hapus (Pengganti prompt/confirm bawaan) -->
+    <div id="custom-dialog" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-surface-800 w-full max-w-sm rounded-2xl border border-surface-700 p-5 space-y-4 shadow-2xl">
+            <h3 id="dialog-title" class="text-base font-bold text-white">Konfirmasi</h3>
+            <p id="dialog-desc" class="text-xs text-gray-300"></p>
+            <input type="number" id="dialog-input" step="0.1" inputmode="decimal" class="hidden w-full px-4 py-3 rounded-xl bg-surface-900 border border-surface-600 text-white font-bold">
+            <div class="flex gap-2.5 pt-1">
+                <button onclick="closeCustomDialog()" class="w-1/2 py-3 rounded-xl bg-surface-700 text-gray-300 font-semibold text-sm">Batal</button>
+                <button id="dialog-confirm-btn" class="w-1/2 py-3 rounded-xl bg-grab text-white font-bold text-sm">Ya, Lanjut</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- KONFIGURASI & STATE APLIKASI ---
+        const STORAGE_KEY_HISTORY = 'grab_vegarr_history_v1';
+        const STORAGE_KEY_SETTINGS = 'grab_vegarr_settings_v1';
+        const STORAGE_KEY_ACTIVE = 'grab_vegarr_active_session_v1';
+
+        let settings = {
+            costPerKm: 350,
+            targetNetPerKm: 1000
+        };
+
+        let sessionState = {
+            isRunning: false,
+            isPaused: false,
+            distanceKm: 0,
+            elapsedSeconds: 0,
+            lastTickTimestamp: null,
+            lastLat: null,
+            lastLon: null
+        };
+
+        let watchId = null;
+        let timerInterval = null;
+        let wakeLock = null;
+
+        // --- INISIALISASI SAAT HALAMAN DIMUAT ---
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSettings();
+            updateTodayHeader();
+            renderHistory();
+            restoreActiveSessionIfAny();
+        });
+
+        function updateTodayHeader() {
+            const now = new Date();
+            const options = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+            document.getElementById('today-date').innerText = now.toLocaleDateString('id-ID', options);
+        }
+
+        // --- UTILITAS FORMATTER & NOTIFIKASI ---
+        function formatRupiah(amount) {
+            const isNeg = amount < 0;
+            const absVal = Math.round(Math.abs(amount));
+            const formatted = new Intl.NumberFormat('id-ID').format(absVal);
+            return (isNeg ? '-Rp ' : 'Rp ') + formatted;
+        }
+
+        function formatDuration(totalSeconds) {
+            const hrs = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            return [hrs, mins, secs].map(v => String(v).padStart(2, '0')).join(':');
+        }
+
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast-box');
+            const icon = document.getElementById('toast-icon');
+            const msg = document.getElementById('toast-msg');
+
+            msg.innerText = message;
+            toast.classList.remove('hidden', 'border-grab', 'border-rose-500', 'border-amber-500');
+            icon.className = 'fa-solid text-lg';
+
+            if (type === 'error') {
+                toast.classList.add('border-rose-500');
+                icon.classList.add('fa-circle-exclamation', 'text-rose-400');
+            } else if (type === 'warning') {
+                toast.classList.add('border-amber-500');
+                icon.classList.add('fa-triangle-exclamation', 'text-amber-400');
+            } else {
+                toast.classList.add('border-grab');
+                icon.classList.add('fa-circle-check', 'text-grab');
+            }
+
+            clearTimeout(window._toastTimeout);
+            window._toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3500);
+        }
+
+        // --- WAKE LOCK AGAR LAYAR HP TIDAK MATI SAAT NARIK ---
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                }
+            } catch (err) {
+                // Abaikan jika browser tidak mengizinkan wakeLock
+            }
+        }
+
+        function releaseWakeLock() {
+            if (wakeLock !== null) {
+                wakeLock.release().catch(() => {});
+                wakeLock = null;
+            }
+        }
+
+        // --- PERHITUNGAN JARAK HAVERSINE (KM) ---
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        // --- KONTROL PELACAKAN GPS & STOPWATCH ---
+        function startSession() {
+            if (!navigator.geolocation) {
+                showToast('Browser HP tidak mendukung GPS. Gunakan koreksi manual.', 'warning');
+            }
+
+            sessionState = {
+                isRunning: true,
+                isPaused: false,
+                distanceKm: 0,
+                elapsedSeconds: 0,
+                lastTickTimestamp: Date.now(),
+                lastLat: null,
+                lastLon: null
+            };
+
+            saveActiveSession();
+            updateTrackerUI();
+            startTimerLoop();
+            startGpsTracking();
+            requestWakeLock();
+
+            document.getElementById('income-form-card').classList.add('hidden');
+            document.getElementById('result-analysis-card').classList.add('hidden');
+            showToast('Sesi narik dimulai! GPS aktif melacak.', 'info');
+        }
+
+        function startTimerLoop() {
+            clearInterval(timerInterval);
+            sessionState.lastTickTimestamp = Date.now();
+            timerInterval = setInterval(() => {
+                if (!sessionState.isRunning || sessionState.isPaused) return;
+                const now = Date.now();
+                const deltaSec = Math.floor((now - sessionState.lastTickTimestamp) / 1000);
+                if (deltaSec >= 1) {
+                    sessionState.elapsedSeconds += deltaSec;
+                    sessionState.lastTickTimestamp = now;
+                    updateLiveMetrics();
+                    saveActiveSession();
+                }
+            }, 1000);
+        }
+
+        function startGpsTracking() {
+            if (!navigator.geolocation) return;
+            stopGpsTracking();
+
+            setGpsStatus('searching', 'Mencari satelit GPS...', '-');
+
+            watchId = navigator.geolocation.watchPosition(
+                (pos) => {
+                    if (!sessionState.isRunning || sessionState.isPaused) return;
+
+                    const { latitude, longitude, accuracy } = pos.coords;
+                    const accRounded = Math.round(accuracy);
+
+                    // Filter akurasi GPS buruk (> 65 meter) agar jarak tidak melompat saat diam
+                    if (accuracy > 65) {
+                        setGpsStatus('weak', 'Sinyal GPS lemah (akurasi rendah)', `±${accRounded}m`);
+                        return;
+                    }
+
+                    setGpsStatus('active', 'GPS Aktif • Melacak Rute', `±${accRounded}m`);
+
+                    if (sessionState.lastLat === null) { sessionState.lastLat = latitude; sessionState.lastLon = longitude; return; }
+                    const dist = haversineKm(sessionState.lastLat, sessionState.lastLon, latitude, longitude);
+                    if (dist < 0.008) return; // titik acuan tetap, supaya jalan pelan terkumpul
+                    if (dist < 1.0) { sessionState.distanceKm += dist; updateLiveMetrics(); saveActiveSession(); }
+                    sessionState.lastLat = latitude;
+                    sessionState.lastLon = longitude;
+                },
+                (err) => {
+                    let msg = 'Sinyal GPS terganggu';
+                    if (err.code === 1) msg = 'Izin lokasi ditolak browser!';
+                    setGpsStatus('error', msg, 'Error');
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0
+                }
+            );
+        }
+
+        function stopGpsTracking() {
+            if (watchId !== null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+        }
+
+        function setGpsStatus(state, text, accText) {
+            const dot = document.getElementById('gps-dot');
+            const label = document.getElementById('gps-status-text');
+            const acc = document.getElementById('gps-accuracy');
+
+            label.innerText = text;
+            acc.innerText = `Akurasi: ${accText}`;
+            dot.className = 'relative w-3 h-3 rounded-full inline-block';
+
+            if (state === 'active') {
+                dot.classList.add('bg-grab', 'gps-pulse');
+            } else if (state === 'searching' || state === 'weak') {
+                dot.classList.add('bg-amber-400');
+            } else if (state === 'error') {
+                dot.classList.add('bg-rose-500');
+            } else {
+                dot.classList.add('bg-gray-500');
+            }
+        }
+
+        function togglePause() {
+            if (!sessionState.isRunning) return;
+            sessionState.isPaused = !sessionState.isPaused;
+
+            const btn = document.getElementById('btn-pause');
+            const icon = document.getElementById('pause-icon');
+            const text = document.getElementById('pause-text');
+
+            if (sessionState.isPaused) {
+                sessionState.lastLat = null;
+                sessionState.lastLon = null;
+                icon.className = 'fa-solid fa-play text-base';
+                text.innerText = 'Lanjut';
+                btn.classList.replace('bg-amber-500/20', 'bg-grab/20');
+                btn.classList.replace('border-amber-500/50', 'border-grab/50');
+                btn.classList.replace('text-amber-300', 'text-grab');
+                setGpsStatus('paused', 'Pelacakan Dijeda (Istirahat)', 'Jeda');
+                showToast('Sesi dijeda. Klik Lanjut saat mulai jalan lagi.', 'warning');
+            } else {
+                sessionState.lastTickTimestamp = Date.now();
+                icon.className = 'fa-solid fa-pause text-base';
+                text.innerText = 'Jeda';
+                btn.classList.replace('bg-grab/20', 'bg-amber-500/20');
+                btn.classList.replace('border-grab/50', 'border-amber-500/50');
+                btn.classList.replace('text-grab', 'text-amber-300');
+                startGpsTracking();
+                showToast('Pelacakan dilanjutkan!', 'info');
+            }
+            saveActiveSession();
+        }
+
+        function adjustDistance(deltaKm) {
+            sessionState.distanceKm = Math.max(0, sessionState.distanceKm + deltaKm);
+            updateLiveMetrics();
+            saveActiveSession();
+        }
+
+        function openOdometerPrompt() {
+            const dialog = document.getElementById('custom-dialog');
+            const title = document.getElementById('dialog-title');
+            const desc = document.getElementById('dialog-desc');
+            const input = document.getElementById('dialog-input');
+            const confirmBtn = document.getElementById('dialog-confirm-btn');
+
+            title.innerText = 'Koreksi Manual Jarak (KM)';
+            desc.innerText = 'Masukkan total jarak sesuai odometer motor Vega RR Anda saat ini:';
+            input.classList.remove('hidden');
+            input.value = sessionState.distanceKm.toFixed(2);
+
+            confirmBtn.onclick = () => {
+                const val = parseFloat(input.value);
+                if (!isNaN(val) && val >= 0) {
+                    sessionState.distanceKm = val;
+                    updateLiveMetrics();
+                    saveActiveSession();
+                    showToast(`Jarak diperbarui menjadi ${val.toFixed(2)} km`, 'info');
+                }
+                closeCustomDialog();
+            };
+
+            dialog.classList.remove('hidden');
+            input.focus();
+        }
+
+        function updateLiveMetrics() {
+            document.getElementById('display-km').innerText = sessionState.distanceKm.toFixed(2);
+            document.getElementById('display-timer').innerText = formatDuration(sessionState.elapsedSeconds);
+
+            const hours = sessionState.elapsedSeconds / 3600;
+            const avgSpeed = hours > 0.002 ? (sessionState.distanceKm / hours) : 0;
+            document.getElementById('display-speed').innerText = avgSpeed.toFixed(1);
+        }
+
+        function updateTrackerUI() {
+            const btnStart = document.getElementById('btn-start');
+            const activeControls = document.getElementById('active-controls');
+            const manualPanel = document.getElementById('manual-adjust-panel');
+
+            if (sessionState.isRunning) {
+                btnStart.classList.add('hidden');
+                activeControls.classList.remove('hidden');
+                manualPanel.classList.remove('hidden');
+            } else {
+                btnStart.classList.remove('hidden');
+                activeControls.classList.add('hidden');
+                manualPanel.classList.add('hidden');
+                setGpsStatus('idle', 'GPS Siap Digunakan', '-');
+            }
+            updateLiveMetrics();
+        }
+
+        // --- SELESAI SESI & PERHITUNGAN LABA BERSIH ---
+        function finishSession() {
+            clearInterval(timerInterval);
+            stopGpsTracking();
+            releaseWakeLock();
+
+            const mins = Math.max(1, Math.round(sessionState.elapsedSeconds / 60));
+            document.getElementById('form-session-meta').innerText = `${sessionState.distanceKm.toFixed(2)} km • ${mins} mnt`;
+            document.getElementById('input-final-km').value = sessionState.distanceKm.toFixed(2);
+            document.getElementById('input-gross').value = '';
+            document.getElementById('input-orders').value = '';
+
+            document.getElementById('tracker-card').classList.add('hidden');
+            document.getElementById('income-form-card').classList.remove('hidden');
+            document.getElementById('input-gross').focus();
+        }
+
+        function cancelFinish() {
+            document.getElementById('income-form-card').classList.add('hidden');
+            document.getElementById('tracker-card').classList.remove('hidden');
+            if (sessionState.isRunning && !sessionState.isPaused) {
+                startTimerLoop();
+                startGpsTracking();
+                requestWakeLock();
+            }
+        }
+
+        function calculateAndSave() {
+            const grossInput = parseFloat(document.getElementById('input-gross').value);
+            if (isNaN(grossInput) || grossInput < 0) {
+                showToast('Masukkan nominal pendapatan kotor Grab terlebih dahulu!', 'error');
+                return;
+            }
+
+            const finalKm = Math.max(0, parseFloat(document.getElementById('input-final-km').value) || sessionState.distanceKm);
+            const ordersCount = Math.max(0, parseInt(document.getElementById('input-orders').value) || 0);
+            const durationSec = Math.max(60, sessionState.elapsedSeconds); // minimal 1 menit untuk kalkulasi per jam
+
+            const opCost = Math.round(finalKm * settings.costPerKm);
+            const netProfit = grossInput - opCost;
+
+            const netPerKm = finalKm > 0 ? Math.round(netProfit / finalKm) : netProfit;
+            const hours = durationSec / 3600;
+            const netPerHour = Math.round(netProfit / hours);
+
+            // Simpan ke Riwayat Harian (localStorage)
+            const record = {
+                id: Date.now(),
+                timestamp: new Date().toISOString(),
+                dateStr: localDate(),
+                distanceKm: Number(finalKm.toFixed(2)),
+                durationSec: sessionState.elapsedSeconds,
+                orders: ordersCount,
+                grossIncome: grossInput,
+                costPerKm: settings.costPerKm,
+                opCost: opCost,
+                netProfit: netProfit,
+                netPerKm: netPerKm,
+                netPerHour: netPerHour
+            };
+
+            const history = getHistory();
+            history.unshift(record);
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+
+            // Bersihkan sesi aktif
+            localStorage.removeItem(STORAGE_KEY_ACTIVE);
+            sessionState = {
+                isRunning: false,
+                isPaused: false,
+                distanceKm: 0,
+                elapsedSeconds: 0,
+                lastTickTimestamp: null,
+                lastLat: null,
+                lastLon: null
+            };
+
+            // Tampilkan Kartu Analisis Hasil
+            renderAnalysisResult(record);
+            renderHistory();
+            showToast('Perhitungan selesai & tersimpan ke riwayat!', 'info');
+        }
+
+        function renderAnalysisResult(rec) {
+            document.getElementById('income-form-card').classList.add('hidden');
+            document.getElementById('result-analysis-card').classList.remove('hidden');
+
+            const netEl = document.getElementById('res-net-profit');
+            netEl.innerText = formatRupiah(rec.netProfit);
+            netEl.className = rec.netProfit >= 0 ? 'text-3xl font-extrabold text-grab' : 'text-3xl font-extrabold text-rose-500';
+
+            const badge = document.getElementById('viability-badge');
+            const note = document.getElementById('res-viability-note');
+            const isViable = rec.netPerKm >= settings.targetNetPerKm && rec.netProfit > 0;
+
+            if (rec.netProfit <= 0) {
+                badge.innerText = 'RUGI OPERASIONAL';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-400 border border-rose-500/40';
+                note.innerText = 'Pendapatan belum menutupi biaya bensin & perawatan.';
+            } else if (isViable) {
+                badge.innerText = 'SANGAT LAYAK';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-grab/20 text-grab border border-grab/40';
+                note.innerText = `Melampaui target minimal ${formatRupiah(settings.targetNetPerKm)}/km.`;
+            } else {
+                badge.innerText = 'MARGIN TIPIS';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                note.innerText = `Di bawah target ${formatRupiah(settings.targetNetPerKm)}/km (waspada rute kosong).`;
+            }
+
+            const mins = Math.round(rec.durationSec / 60);
+            document.getElementById('res-gross').innerText = formatRupiah(rec.grossIncome);
+            document.getElementById('res-dist-time').innerText = `${rec.distanceKm.toFixed(2)} km • ${mins} mnt`;
+            document.getElementById('res-rate-label').innerText = formatRupiah(rec.costPerKm);
+            document.getElementById('res-op-cost').innerText = `- ${formatRupiah(rec.opCost)}`;
+            document.getElementById('res-per-km').innerText = `${formatRupiah(rec.netPerKm)}/km`;
+            document.getElementById('res-per-hour').innerText = `${formatRupiah(rec.netPerHour)}/jam`;
+        }
+
+        function resetForNewTrip() {
+            document.getElementById('result-analysis-card').classList.add('hidden');
+            document.getElementById('tracker-card').classList.remove('hidden');
+            updateTrackerUI();
+        }
+
+        // --- PENYIMPANAN SESI AKTIF (ANTISIPASI REFRESH BROWSER) ---
+        function saveActiveSession() {
+            if (sessionState.isRunning) {
+                localStorage.setItem(STORAGE_KEY_ACTIVE, JSON.stringify(sessionState));
+            }
+        }
+
+        function restoreActiveSessionIfAny() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_ACTIVE);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                if (saved && saved.isRunning) {
+                    sessionState = saved;
+                    sessionState.lastLat = null;
+                    sessionState.lastLon = null;
+                    updateTrackerUI();
+                    if (!sessionState.isPaused) {
+                        startTimerLoop();
+                        startGpsTracking();
+                    } else {
+                        setGpsStatus('paused', 'Pelacakan Dijeda', 'Jeda');
+                    }
+                    showToast('Sesi perjalanan sebelumnya dipulihkan.', 'info');
+                }
+            } catch (e) {}
+        }
+
+        // --- RIWAYAT & REKAP HARIAN ---
+        function getHistory() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY_HISTORY)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function renderHistory() {
+            const history = getHistory();
+            const todayIso = localDate();
+
+            // Hitung Rekap Khusus Hari Ini
+            let todayNet = 0, todayGross = 0, todayCost = 0, todayKm = 0, todayOrders = 0;
+            history.forEach(item => {
+                if (item.dateStr === todayIso) {
+                    todayNet += item.netProfit;
+                    todayGross += item.grossIncome;
+                    todayCost += item.opCost;
+                    todayKm += item.distanceKm;
+                    todayOrders += (item.orders || 0);
+                }
+            });
+
+            document.getElementById('summary-net').innerText = formatRupiah(todayNet);
+            document.getElementById('summary-gross').innerText = formatRupiah(todayGross);
+            document.getElementById('summary-cost').innerText = formatRupiah(todayCost);
+            document.getElementById('summary-km').innerText = todayKm.toFixed(1);
+            document.getElementById('summary-orders').innerText = todayOrders;
+
+            const listEl = document.getElementById('history-list');
+            if (history.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-6 text-gray-500 text-xs">
+                        <i class="fa-solid fa-route text-2xl mb-2 block opacity-40"></i>
+                        Belum ada catatan perjalanan. Klik <strong>Mulai Narik</strong> di atas.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = history.map(item => {
+                const timeObj = new Date(item.timestamp);
+                const timeStr = timeObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                const dateLabel = item.dateStr === todayIso ? 'Hari ini' : timeObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+                const mins = Math.round(item.durationSec / 60);
+                const isGood = item.netPerKm >= settings.targetNetPerKm;
+
+                return `
+                    <div class="bg-surface-900/90 p-3.5 rounded-xl border border-surface-700/80 flex items-center justify-between gap-3">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold text-white">${dateLabel}, ${timeStr}</span>
+                                <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${isGood ? 'bg-grab/20 text-grab' : 'bg-amber-500/20 text-amber-300'}">
+                                    ${formatRupiah(item.netPerKm)}/km
+                                </span>
+                            </div>
+                            <p class="text-xs text-gray-400">
+                                ${item.distanceKm.toFixed(2)} km • ${mins} mnt ${item.orders ? `• ${item.orders} order` : ''}
+                            </p>
+                            <p class="text-[11px] text-gray-500">
+                                Kotor: ${formatRupiah(item.grossIncome)} • Modal: ${formatRupiah(item.opCost)}
+                            </p>
+                        </div>
+                        <div class="text-right flex flex-col items-end gap-1.5">
+                            <span class="text-sm font-extrabold ${item.netProfit >= 0 ? 'text-grab' : 'text-rose-400'}">
+                                ${formatRupiah(item.netProfit)}
+                            </span>
+                            <button onclick="deleteSingleRecord(${item.id})" class="text-[11px] text-gray-500 hover:text-rose-400 p-1" aria-label="Hapus item">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function deleteSingleRecord(id) {
+            const history = getHistory().filter(item => item.id !== id);
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+            renderHistory();
+            showToast('Catatan sesi dihapus.', 'info');
+        }
+
+        function confirmClearHistory() {
+            const history = getHistory();
+            if (history.length === 0) {
+                showToast('Riwayat sudah kosong.', 'warning');
+                return;
+            }
+            const dialog = document.getElementById('custom-dialog');
+            document.getElementById('dialog-title').innerText = 'Hapus Semua Riwayat?';
+            document.getElementById('dialog-desc').innerText = 'Seluruh catatan perjalanan yang tersimpan di HP ini akan dihapus permanen.';
+            document.getElementById('dialog-input').classList.add('hidden');
+            document.getElementById('dialog-confirm-btn').onclick = () => {
+                localStorage.removeItem(STORAGE_KEY_HISTORY);
+                renderHistory();
+                closeCustomDialog();
+                showToast('Semua riwayat berhasil dihapus.', 'info');
+            };
+            dialog.classList.remove('hidden');
+        }
+
+        function closeCustomDialog() {
+            document.getElementById('custom-dialog').classList.add('hidden');
+        }
+
+        // --- EKSPOR DATA CSV / JSON ---
+        function exportData(format) {
+            const history = getHistory();
+            if (history.length === 0) {
+                showToast('Belum ada data riwayat untuk diekspor.', 'warning');
+                return;
+            }
+
+            let content = '';
+            let mimeType = '';
+            const filename = `rekap-grab-vegarr-${localDate()}.${format}`;
+
+            if (format === 'json') {
+                content = JSON.stringify(history, null, 2);
+                mimeType = 'application/json';
+            } else {
+                const headers = ['Tanggal', 'Waktu', 'Jarak_KM', 'Durasi_Detik', 'Order', 'Pendapatan_Kotor', 'Modal_Jalan', 'Laba_Bersih', 'Laba_Per_KM', 'Laba_Per_Jam'];
+                const rows = history.map(r => {
+                    const timeStr = new Date(r.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                    return [r.dateStr, timeStr, r.distanceKm, r.durationSec, r.orders, r.grossIncome, r.opCost, r.netProfit, r.netPerKm, r.netPerHour].join(',');
+                });
+                content = [headers.join(','), ...rows].join('\n');
+                mimeType = 'text/csv;charset=utf-8;';
+            }
+
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`File ${filename} berhasil diunduh!`, 'info');
+        }
+
+        // --- PENGATURAN ---
+        function loadSettings() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_SETTINGS));
+                if (saved) settings = { ...settings, ...saved };
+            } catch (e) {}
+        }
+
+        function toggleSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            const isHidden = modal.classList.contains('hidden');
+            if (isHidden) {
+                document.getElementById('setting-cost-km').value = settings.costPerKm;
+                document.getElementById('setting-target-km').value = settings.targetNetPerKm;
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function saveSettings() {
+            const cost = parseFloat(document.getElementById('setting-cost-km').value);
+            const target = parseFloat(document.getElementById('setting-target-km').value);
+
+            if (!isNaN(cost) && cost >= 0) settings.costPerKm = cost;
+            if (!isNaN(target) && target >= 0) settings.targetNetPerKm = target;
+
+            localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+            toggleSettingsModal();
+            renderHistory();
+            showToast('Pengaturan operasional disimpan.', 'info');
+        }
+    </script>
+<div id="fs" onclick="closeFull()" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;background:#050806;color:#fff;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-family:system-ui,sans-serif">
+<div style="color:#6b7f74;font-size:5vw;letter-spacing:2px">JARAK</div>
+<div id="fs-km" style="font-size:26vw;font-weight:800;color:#34d399;line-height:1">0,00</div>
+<div style="font-size:6vw;color:#6b7f74">km</div>
+<div style="color:#6b7f74;font-size:5vw;margin-top:6vh;letter-spacing:2px">WAKTU</div>
+<div id="fs-time" style="font-size:16vw;font-weight:700">00:00:00</div>
+<div style="color:#6b7f74;font-size:5vw;margin-top:6vh;letter-spacing:2px">MODAL</div>
+<div id="fs-cost" style="font-size:14vw;font-weight:700;color:#fb7185">Rp 0</div>
+<div style="position:absolute;bottom:3vh;color:#4b5a52;font-size:4vw">Ketuk layar untuk menutup</div></div>
+<script>
+function localDate(){const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
+const baseMetrics=updateLiveMetrics;
+updateLiveMetrics=function(){baseMetrics();document.getElementById('live-cost').innerText=formatRupiah(sessionState.distanceKm*settings.costPerKm);};
+let fsT;
+function fsUpdate(){const t=Math.floor(sessionState.elapsedSeconds||0),p=n=>String(n).padStart(2,'0');
+ document.getElementById('fs-km').innerText=sessionState.distanceKm.toFixed(2).replace('.',',');
+ document.getElementById('fs-time').innerText=p(Math.floor(t/3600))+':'+p(Math.floor(t/60)%60)+':'+p(t%60);
+ document.getElementById('fs-cost').innerText=formatRupiah(sessionState.distanceKm*settings.costPerKm);}
+function openFull(){document.getElementById('fs').style.display='flex';fsUpdate();fsT=setInterval(fsUpdate,500);if(window.Android)Android.keepOn(true);}
+function closeFull(){document.getElementById('fs').style.display='none';clearInterval(fsT);if(window.Android)Android.keepOn(false);}
+if(window.Android){
+ const st=()=>JSON.parse(Android.getState());
+ const sync=()=>{const s=st();if(!s.running)return;sessionState.distanceKm=s.km;sessionState.elapsedSeconds=s.sec;updateLiveMetrics();
+  if(s.paused)setGpsStatus('paused','Pelacakan Dijeda','Jeda');else if(s.acc<0)setGpsStatus('searching','Mencari satelit GPS...','-');
+  else setGpsStatus(s.acc>40?'weak':'active',s.acc>40?'Sinyal GPS lemah':'GPS Aktif di latar belakang','±'+s.acc+'m');};
+ startGpsTracking=stopGpsTracking=requestWakeLock=releaseWakeLock=saveActiveSession=()=>{};
+ startTimerLoop=()=>{clearInterval(timerInterval);timerInterval=setInterval(sync,1000);};
+ const wrap=(f,after,before)=>function(...a){if(before)before();const r=f.apply(this,a);after();return r;};
+ const begin=wrap(startSession,()=>Android.start(settings.costPerKm));
+ startSession=()=>{if(Android.ready())begin();};
+ togglePause=wrap(togglePause,()=>Android.pause(sessionState.isPaused));
+ finishSession=wrap(finishSession,()=>{},()=>{sync();Android.pause(true);});
+ cancelFinish=wrap(cancelFinish,()=>Android.pause(sessionState.isPaused));
+ calculateAndSave=wrap(calculateAndSave,()=>{if(!sessionState.isRunning)Android.stop();});
+ adjustDistance=wrap(adjustDistance,()=>Android.setKm(sessionState.distanceKm),sync);
+ openOdometerPrompt=wrap(openOdometerPrompt,()=>{const b=document.getElementById('dialog-confirm-btn'),f=b.onclick;b.onclick=()=>{f();Android.setKm(sessionState.distanceKm);};});
+ saveSettings=wrap(saveSettings,()=>{Android.setRate(settings.costPerKm);updateLiveMetrics();});
+ restoreActiveSessionIfAny=()=>{const s=st();if(!s.running)return;sessionState.isRunning=true;sessionState.isPaused=false;sessionState.distanceKm=s.km;sessionState.elapsedSeconds=s.sec;
+  updateTrackerUI();startTimerLoop();if(s.paused)togglePause();};
+ exportData=(f)=>{const h=getHistory();if(!h.length)return showToast('Belum ada data.','warning');
+  const k=Object.keys(h[0]);Android.share(f==='json'?JSON.stringify(h,null,2):[k.join(','),...h.map(r=>k.map(x=>r[x]).join(','))].join('\n'));};
+}
+</script>
+</body>
+</html>
