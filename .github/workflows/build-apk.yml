@@ -82,7 +82,12 @@ jobs:
             void open(String action) {
               startActivity(new Intent(action, Uri.parse("package:" + getPackageName())));
             }
+            protected void onStart() { super.onStart(); Track.appVisible = true; }
+            protected void onStop() { super.onStop(); Track.appVisible = false; }
             class Bridge {
+              @JavascriptInterface public void keepOn(boolean on) {
+                runOnUiThread(() -> { if (on) getWindow().addFlags(128); else getWindow().clearFlags(128); });
+              }
               SharedPreferences p() { return Track.p(MainActivity.this); }
               @JavascriptInterface public boolean ready() {
                 if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != 0) { ask(); return false; }
@@ -132,17 +137,22 @@ jobs:
           import android.content.*;
           import android.graphics.Color;
           import android.graphics.PixelFormat;
+          import android.graphics.drawable.GradientDrawable;
           import android.location.*;
           import android.os.*;
           import android.provider.Settings;
           import android.view.*;
-          import android.widget.TextView;
+          import android.widget.*;
 
           public class Track extends Service implements LocationListener {
-            static volatile boolean alive;
+            static volatile boolean alive, appVisible;
             static volatile int acc = -1;
             Location anchor;
-            TextView bubble;
+            LinearLayout root, card;
+            FrameLayout icon;
+            View dot;
+            TextView title, kmT, rpT, tmT;
+            boolean open;
             PowerManager.WakeLock lock;
             final Handler h = new Handler(Looper.getMainLooper());
             final Runnable tick = new Runnable() { public void run() { refresh(); h.postDelayed(this, 1000); } };
@@ -174,38 +184,95 @@ jobs:
               return new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle("Ojol Kalkulator").setContentText(text).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true).build();
             }
+            int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+            GradientDrawable shape(int color, int r, int stroke) {
+              GradientDrawable g = new GradientDrawable();
+              g.setColor(color);
+              g.setCornerRadius(dp(r));
+              if (stroke != 0) g.setStroke(dp(1), stroke);
+              return g;
+            }
+            TextView col() {
+              TextView t = new TextView(this);
+              t.setTextColor(Color.WHITE);
+              t.setTextSize(14);
+              t.setGravity(Gravity.CENTER);
+              t.setPadding(0, dp(8), 0, dp(10));
+              t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+              return t;
+            }
             void refresh() {
               SharedPreferences s = p(this);
               float km = s.getFloat("km", 0);
+              boolean paused = s.getBoolean("paused", false);
               long t = elapsed(s) / 1000;
-              String line = String.format(new java.util.Locale("id"), "%.2f km  •  Modal Rp %,d", km, Math.round(km * s.getFloat("rate", 350)));
-              String time = String.format("%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) + (s.getBoolean("paused", false) ? " (jeda)" : "");
-              getSystemService(NotificationManager.class).notify(1, note(line + "  •  " + time));
-              if (bubble == null && Settings.canDrawOverlays(this)) addBubble();
-              if (bubble != null) bubble.setText(line + "\n" + time);
+              long rp = Math.round(km * s.getFloat("rate", 350));
+              java.util.Locale id = new java.util.Locale("id");
+              String time = String.format("%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+              getSystemService(NotificationManager.class).notify(1, note(String.format(id, "%.2f km  -  Modal Rp %,d  -  ", km, rp) + time));
+              if (root == null && Settings.canDrawOverlays(this)) addBubble();
+              if (root == null) return;
+              root.setVisibility(appVisible ? View.GONE : View.VISIBLE);
+              title.setText("\uD83C\uDFCD  Perjalanan" + (paused ? " (Jeda)" : "") + "   \u25B2");
+              kmT.setText(String.format(id, "\uD83D\uDCCD\n%.2f km", km));
+              rpT.setText(String.format(id, "\uD83D\uDCB0\nRp %,d", rp));
+              tmT.setText("\u23F1\n" + time);
+              dot.setVisibility(paused ? View.VISIBLE : View.GONE);
             }
             void addBubble() {
               final WindowManager wm = getSystemService(WindowManager.class);
               final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
               lp.gravity = Gravity.TOP | Gravity.LEFT;
-              lp.x = 30; lp.y = 200;
-              bubble = new TextView(this);
-              bubble.setTextColor(Color.WHITE);
-              bubble.setBackgroundColor(0xE6008B58);
-              bubble.setTextSize(15);
-              bubble.setPadding(30, 18, 30, 18);
-              bubble.setOnTouchListener(new View.OnTouchListener() {
+              lp.x = dp(12);
+              lp.y = dp(160);
+              root = new LinearLayout(this);
+              root.setOrientation(LinearLayout.VERTICAL);
+              icon = new FrameLayout(this);
+              TextView e = new TextView(this);
+              e.setText("\uD83C\uDFCD");
+              e.setTextSize(26);
+              e.setGravity(Gravity.CENTER);
+              e.setBackground(shape(0xFF16A34A, 28, 0));
+              icon.addView(e, new FrameLayout.LayoutParams(dp(56), dp(56)));
+              dot = new View(this);
+              dot.setBackground(shape(0xFFEF4444, 7, 0));
+              icon.addView(dot, new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP | Gravity.RIGHT));
+              card = new LinearLayout(this);
+              card.setOrientation(LinearLayout.VERTICAL);
+              card.setBackground(shape(0xF2111A16, 14, 0xFF2D3B34));
+              title = new TextView(this);
+              title.setTextColor(Color.WHITE);
+              title.setTextSize(15);
+              title.setTypeface(null, android.graphics.Typeface.BOLD);
+              title.setPadding(dp(14), dp(9), dp(14), dp(9));
+              GradientDrawable hd = shape(0xFF16A34A, 14, 0);
+              float r = dp(14);
+              hd.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+              title.setBackground(hd);
+              LinearLayout row = new LinearLayout(this);
+              kmT = col(); rpT = col(); tmT = col();
+              row.addView(kmT); row.addView(rpT); row.addView(tmT);
+              card.addView(title, new LinearLayout.LayoutParams(-1, -2));
+              card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+              card.setVisibility(View.GONE);
+              root.addView(icon);
+              root.addView(card, new LinearLayout.LayoutParams(dp(280), -2));
+              root.setOnTouchListener(new View.OnTouchListener() {
                 float dx, dy, sx, sy;
-                public boolean onTouch(View v, MotionEvent e) {
-                  if (e.getAction() == MotionEvent.ACTION_DOWN) { sx = e.getRawX(); sy = e.getRawY(); dx = lp.x - sx; dy = lp.y - sy; }
-                  else if (e.getAction() == MotionEvent.ACTION_MOVE) { lp.x = (int) (e.getRawX() + dx); lp.y = (int) (e.getRawY() + dy); wm.updateViewLayout(v, lp); }
-                  else if (e.getAction() == MotionEvent.ACTION_UP && Math.hypot(e.getRawX() - sx, e.getRawY() - sy) < 15)
-                    startActivity(new Intent(Track.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                public boolean onTouch(View v, MotionEvent ev) {
+                  if (ev.getAction() == MotionEvent.ACTION_DOWN) { sx = ev.getRawX(); sy = ev.getRawY(); dx = lp.x - sx; dy = lp.y - sy; }
+                  else if (ev.getAction() == MotionEvent.ACTION_MOVE) { lp.x = (int) (ev.getRawX() + dx); lp.y = (int) (ev.getRawY() + dy); wm.updateViewLayout(root, lp); }
+                  else if (ev.getAction() == MotionEvent.ACTION_UP && Math.hypot(ev.getRawX() - sx, ev.getRawY() - sy) < dp(6)) {
+                    open = !open;
+                    icon.setVisibility(open ? View.GONE : View.VISIBLE);
+                    card.setVisibility(open ? View.VISIBLE : View.GONE);
+                    wm.updateViewLayout(root, lp);
+                  }
                   return true;
                 }
               });
-              wm.addView(bubble, lp);
+              wm.addView(root, lp);
             }
             public void onLocationChanged(Location l) {
               acc = Math.round(l.getAccuracy());
@@ -228,7 +295,7 @@ jobs:
               h.removeCallbacks(tick);
               getSystemService(LocationManager.class).removeUpdates(this);
               if (lock != null && lock.isHeld()) lock.release();
-              if (bubble != null) getSystemService(WindowManager.class).removeView(bubble);
+              if (root != null) getSystemService(WindowManager.class).removeView(root);
             }
           }
           EOF
