@@ -138,6 +138,7 @@ jobs:
           import android.content.*;
           import android.graphics.Color;
           import android.graphics.PixelFormat;
+          import android.graphics.Typeface;
           import android.graphics.drawable.GradientDrawable;
           import android.location.*;
           import android.os.*;
@@ -148,13 +149,13 @@ jobs:
           public class Track extends Service implements LocationListener {
             static volatile boolean alive, appVisible;
             static volatile int acc = -1;
+            static final int GREEN = 0xFF22C55E, AMBER = 0xFFF59E0B, MUTED = 0xFF8A9A92;
             Location anchor;
             LinearLayout root, card;
-            FrameLayout icon;
+            FrameLayout pill;
+            TextView pKm, status, kmT, rpT, tmT, openBtn;
             View dot;
-            TextView title, kmT, rpT, tmT;
             boolean open, right = true;
-            TextView openBtn;
             PowerManager.WakeLock lock;
             final Handler h = new Handler(Looper.getMainLooper());
             final Runnable tick = new Runnable() { public void run() { refresh(); h.postDelayed(this, 1000); } };
@@ -187,21 +188,49 @@ jobs:
                 .setContentTitle("Ojol Kalkulator").setContentText(text).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true).build();
             }
             int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-            GradientDrawable shape(int color, int r, int stroke) {
+            GradientDrawable shape(int color, int r) {
               GradientDrawable g = new GradientDrawable();
               g.setColor(color);
               g.setCornerRadius(dp(r));
-              if (stroke != 0) g.setStroke(dp(1), stroke);
               return g;
             }
-            TextView col() {
+            GradientDrawable dock(int fill, int outer, int stroke, int strokeColor) {
+              GradientDrawable g = new GradientDrawable();
+              g.setColor(fill);
+              float o = dp(outer), i = dp(4);
+              g.setCornerRadii(right ? new float[]{o, o, i, i, i, i, o, o} : new float[]{i, i, o, o, o, o, i, i});
+              g.setStroke(dp(stroke), strokeColor);
+              return g;
+            }
+            TextView tv(int sp, int color, boolean bold) {
               TextView t = new TextView(this);
-              t.setTextColor(Color.WHITE);
-              t.setTextSize(14);
-              t.setGravity(Gravity.CENTER);
-              t.setPadding(0, dp(8), 0, dp(10));
-              t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+              t.setTextSize(sp);
+              t.setTextColor(color);
+              t.setSingleLine(true);
+              t.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+              t.setFontFeatureSettings("tnum");
               return t;
+            }
+            LinearLayout stat(String label, TextView value, float w) {
+              LinearLayout c = new LinearLayout(this);
+              c.setOrientation(LinearLayout.VERTICAL);
+              c.setGravity(Gravity.CENTER_HORIZONTAL);
+              c.setLayoutParams(new LinearLayout.LayoutParams(0, -2, w));
+              TextView l = tv(10, MUTED, false);
+              l.setLetterSpacing(0.1f);
+              l.setText(label);
+              value.setPadding(0, dp(3), 0, 0);
+              c.addView(l);
+              c.addView(value);
+              return c;
+            }
+            View bar() {
+              View v = new View(this);
+              v.setBackgroundColor(0x1FFFFFFF);
+              LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(1), dp(30));
+              p.gravity = Gravity.CENTER_VERTICAL;
+              v.setLayoutParams(p);
+              return v;
             }
             void refresh() {
               SharedPreferences s = p(this);
@@ -214,60 +243,77 @@ jobs:
               getSystemService(NotificationManager.class).notify(1, note(String.format(id, "%.2f km  -  Modal Rp %,d  -  ", km, rp) + time));
               if (root == null && Settings.canDrawOverlays(this)) addBubble();
               if (root == null) return;
+              int ac = paused ? AMBER : GREEN;
               root.setVisibility(appVisible ? View.GONE : View.VISIBLE);
-              title.setText("\uD83C\uDFCD  Perjalanan" + (paused ? " (Jeda)" : "") + "   \u25B2");
-              kmT.setText(String.format(id, "\uD83D\uDCCD\n%.2f km", km));
-              rpT.setText(String.format(id, "\uD83D\uDCB0\nRp %,d", rp));
-              tmT.setText("\u23F1\n" + time);
-              dot.setVisibility(paused ? View.VISIBLE : View.GONE);
+              pill.setBackground(dock(0xF0121815, 28, 2, ac));
+              card.setBackground(dock(0xF2111714, 18, 1, 0x33FFFFFF));
+              dot.setBackground(shape(ac, 4));
+              status.setText(paused ? "DIJEDA" : "BERJALAN");
+              status.setTextColor(ac);
+              pKm.setText(String.format(id, "%.2f", km));
+              kmT.setText(String.format(id, "%.2f", km));
+              rpT.setText(String.format(id, "Rp %,d", rp));
+              tmT.setText(time);
             }
             void addBubble() {
               final WindowManager wm = getSystemService(WindowManager.class);
               final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
               lp.gravity = Gravity.TOP | Gravity.LEFT;
-              lp.x = getResources().getDisplayMetrics().widthPixels - dp(56);
+              lp.x = getResources().getDisplayMetrics().widthPixels - dp(64);
               lp.y = dp(160);
               root = new LinearLayout(this);
               root.setOrientation(LinearLayout.VERTICAL);
-              icon = new FrameLayout(this);
-              TextView e = new TextView(this);
-              e.setText("\uD83C\uDFCD");
-              e.setTextSize(26);
-              e.setGravity(Gravity.CENTER);
-              e.setBackground(shape(0xFF16A34A, 28, 0));
-              icon.addView(e, new FrameLayout.LayoutParams(dp(56), dp(56)));
-              dot = new View(this);
-              dot.setBackground(shape(0xFFEF4444, 7, 0));
-              icon.addView(dot, new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP | Gravity.RIGHT));
+              pill = new FrameLayout(this);
+              LinearLayout pc = new LinearLayout(this);
+              pc.setOrientation(LinearLayout.VERTICAL);
+              pc.setGravity(Gravity.CENTER);
+              pKm = tv(16, Color.WHITE, true);
+              TextView pu = tv(10, MUTED, false);
+              pu.setText("km");
+              pc.addView(pKm);
+              pc.addView(pu);
+              pc.setGravity(Gravity.CENTER);
+              pKm.setGravity(Gravity.CENTER);
+              pu.setGravity(Gravity.CENTER);
+              pill.addView(pc, new FrameLayout.LayoutParams(dp(64), dp(56)));
               card = new LinearLayout(this);
               card.setOrientation(LinearLayout.VERTICAL);
-              card.setBackground(shape(0xF2111A16, 14, 0xFF2D3B34));
-              title = new TextView(this);
-              title.setTextColor(Color.WHITE);
-              title.setTextSize(15);
-              title.setTypeface(null, android.graphics.Typeface.BOLD);
-              title.setPadding(dp(14), dp(9), dp(14), dp(9));
-              GradientDrawable hd = shape(0xFF16A34A, 14, 0);
-              float r = dp(14);
-              hd.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-              title.setBackground(hd);
+              LinearLayout head = new LinearLayout(this);
+              head.setGravity(Gravity.CENTER_VERTICAL);
+              head.setPadding(dp(16), dp(14), dp(16), dp(10));
+              dot = new View(this);
+              head.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+              TextView ttl = tv(13, 0xFFE5ECE8, true);
+              ttl.setText("Perjalanan");
+              ttl.setPadding(dp(8), 0, 0, 0);
+              head.addView(ttl, new LinearLayout.LayoutParams(0, -2, 1f));
+              status = tv(10, GREEN, true);
+              status.setLetterSpacing(0.1f);
+              head.addView(status);
               LinearLayout row = new LinearLayout(this);
-              kmT = col(); rpT = col(); tmT = col();
-              row.addView(kmT); row.addView(rpT); row.addView(tmT);
-              openBtn = new TextView(this);
-              openBtn.setText("Buka Aplikasi  \u25B6");
-              openBtn.setTextColor(0xFF34D399);
-              openBtn.setTextSize(14);
-              openBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+              row.setPadding(dp(6), dp(4), dp(6), dp(14));
+              kmT = tv(17, Color.WHITE, true);
+              rpT = tv(17, 0xFFFBBF24, true);
+              tmT = tv(17, Color.WHITE, true);
+              row.addView(stat("JARAK (KM)", kmT, 1f));
+              row.addView(bar());
+              row.addView(stat("MODAL", rpT, 1.15f));
+              row.addView(bar());
+              row.addView(stat("WAKTU", tmT, 1.1f));
+              openBtn = tv(13, GREEN, true);
+              openBtn.setText("Buka aplikasi");
               openBtn.setGravity(Gravity.CENTER);
-              openBtn.setPadding(0, dp(10), 0, dp(12));
-              card.addView(title, new LinearLayout.LayoutParams(-1, -2));
+              openBtn.setPadding(0, dp(11), 0, dp(11));
+              openBtn.setBackground(shape(0x2622C55E, 12));
+              LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+              bp.setMargins(dp(14), 0, dp(14), dp(14));
+              card.addView(head, new LinearLayout.LayoutParams(-1, -2));
               card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-              card.addView(openBtn, new LinearLayout.LayoutParams(-1, -2));
+              card.addView(openBtn, bp);
               card.setVisibility(View.GONE);
-              root.addView(icon);
-              root.addView(card, new LinearLayout.LayoutParams(dp(280), -2));
+              root.addView(pill);
+              root.addView(card, new LinearLayout.LayoutParams(dp(290), -2));
               root.setOnTouchListener(new View.OnTouchListener() {
                 float dx, dy, sx, sy;
                 public boolean onTouch(View v, MotionEvent ev) {
@@ -281,7 +327,7 @@ jobs:
                       boolean openApp = open && ev.getY() >= card.getTop() + openBtn.getTop();
                       if (openApp) startActivity(new Intent(Track.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
                       open = openApp ? false : !open;
-                      icon.setVisibility(open ? View.GONE : View.VISIBLE);
+                      pill.setVisibility(open ? View.GONE : View.VISIBLE);
                       card.setVisibility(open ? View.VISIBLE : View.GONE);
                     }
                     snap(wm, lp);
