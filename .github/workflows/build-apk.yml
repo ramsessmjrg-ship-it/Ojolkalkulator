@@ -17,7 +17,7 @@ jobs:
           J=app/src/main/java/com/ojol/kalkulator
           A=app/src/main/assets
           mkdir -p $J $A/css $A/webfonts
-          cp ojol.html $A/index.html
+          if [ -f ojol-v5.html ]; then cp ojol-v5.html $A/index.html; else cp ojol.html $A/index.html; fi
           curl -fsSL https://cdn.tailwindcss.com/3.4.17 -o $A/tw.js
           F=https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0
           curl -fsSL $F/css/all.min.css -o $A/css/fa.css
@@ -83,11 +83,31 @@ jobs:
             void open(String action) {
               startActivity(new Intent(action, Uri.parse("package:" + getPackageName())));
             }
-            protected void onStart() { super.onStart(); Track.appVisible = true; if (w != null) { w.onResume(); w.resumeTimers(); } }
-            protected void onStop() { super.onStop(); Track.appVisible = false; if (w != null) { w.onPause(); w.pauseTimers(); } }
+            protected void onStart() {
+              super.onStart();
+              Track.appVisible = true;
+              if (Track.instance != null) Track.instance.setHiddenNow(true);
+              if (w != null) { w.onResume(); w.resumeTimers(); }
+            }
+            protected void onStop() {
+              super.onStop();
+              Track.appVisible = false;
+              if (Track.instance != null) Track.instance.setHiddenNow(Track.hideForHud);
+              if (w != null) { w.onPause(); w.pauseTimers(); }
+            }
             class Bridge {
               @JavascriptInterface public void keepOn(boolean on) {
+                Track.hideForHud = on;
+                if (Track.instance != null) Track.instance.setHiddenNow(on || Track.appVisible);
                 runOnUiThread(() -> { if (on) getWindow().addFlags(128); else getWindow().clearFlags(128); });
+              }
+              @JavascriptInterface public void hideBubble() {
+                Track.hideForHud = true;
+                if (Track.instance != null) Track.instance.setHiddenNow(true);
+              }
+              @JavascriptInterface public void showBubble() {
+                Track.hideForHud = false;
+                if (Track.instance != null) Track.instance.setHiddenNow(Track.appVisible);
               }
               SharedPreferences p() { return Track.p(MainActivity.this); }
               @JavascriptInterface public boolean ready() {
@@ -148,8 +168,9 @@ jobs:
           import android.widget.*;
 
           public class Track extends Service implements LocationListener {
-            static volatile boolean alive, appVisible;
+            static volatile boolean alive, appVisible, hideForHud;
             static volatile int acc = -1;
+            static volatile Track instance;
             static final int GREEN = 0xFF22C55E, AMBER = 0xFFF59E0B, MUTED = 0xFF8A9A92;
             Location anchor;
             LinearLayout root, card;
@@ -181,6 +202,7 @@ jobs:
             public IBinder onBind(Intent i) { return null; }
 
             public int onStartCommand(Intent i, int f, int id) {
+              instance = this;
               if (!p(this).getBoolean("running", false)) { stopSelf(); return START_NOT_STICKY; }
               try {
                 getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("t", "Pelacakan", NotificationManager.IMPORTANCE_LOW));
@@ -208,8 +230,7 @@ jobs:
             GradientDrawable dock(int fill, int outer, int stroke, int strokeColor) {
               GradientDrawable g = new GradientDrawable();
               g.setColor(fill);
-              float o = dp(outer), i = dp(4);
-              g.setCornerRadii(right ? new float[]{o, o, i, i, i, i, o, o} : new float[]{i, i, o, o, o, o, i, i});
+              g.setCornerRadius(dp(outer));
               g.setStroke(dp(stroke), strokeColor);
               return g;
             }
@@ -258,7 +279,10 @@ jobs:
                 lastNote = now;
                 getSystemService(NotificationManager.class).notify(1, note(String.format(id, "%.2f km  -  Modal Rp %,d  -  ", km, rp) + time));
               }
-              if (appVisible) return;
+              if (appVisible || Track.hideForHud) {
+                if (root != null) root.setVisibility(View.GONE);
+                return;
+              }
               if (root == null && Settings.canDrawOverlays(this)) addBubble();
               if (root == null) return;
               root.setVisibility(View.VISIBLE);
@@ -266,7 +290,7 @@ jobs:
               int key = (paused ? 1 : 0) | (right ? 2 : 0);
               if (key != lastKey) {
                 lastKey = key;
-                pill.setBackground(dock(0xF0121815, 28, 2, ac));
+                pill.setBackground(dock(0xF5111815, 31, 2, ac));
                 card.setBackground(dock(0xF2111714, 18, 1, 0x33FFFFFF));
                 dot.setBackground(shape(ac, 4));
                 status.setText(paused ? "DIJEDA" : "BERJALAN");
@@ -283,23 +307,25 @@ jobs:
               final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
               lp.gravity = Gravity.TOP | Gravity.LEFT;
-              lp.x = getResources().getDisplayMetrics().widthPixels - dp(64);
+              lp.x = getResources().getDisplayMetrics().widthPixels - dp(78);
               lp.y = dp(160);
               root = new LinearLayout(this);
               root.setOrientation(LinearLayout.VERTICAL);
+              root.setPadding(dp(8), dp(8), dp(8), dp(8));
               pill = new FrameLayout(this);
+              pill.setElevation(dp(8));
               LinearLayout pc = new LinearLayout(this);
               pc.setOrientation(LinearLayout.VERTICAL);
               pc.setGravity(Gravity.CENTER);
-              pKm = tv(16, Color.WHITE, true);
-              TextView pu = tv(10, MUTED, false);
-              pu.setText("km");
+              pKm = tv(15, Color.WHITE, true);
+              TextView pu = tv(10, 0xFFA7F3D0, true);
+              pu.setText("KM");
               pc.addView(pKm);
               pc.addView(pu);
               pc.setGravity(Gravity.CENTER);
               pKm.setGravity(Gravity.CENTER);
               pu.setGravity(Gravity.CENTER);
-              pill.addView(pc, new FrameLayout.LayoutParams(dp(64), dp(56)));
+              pill.addView(pc, new FrameLayout.LayoutParams(dp(62), dp(62)));
               card = new LinearLayout(this);
               card.setOrientation(LinearLayout.VERTICAL);
               LinearLayout head = new LinearLayout(this);
@@ -361,10 +387,16 @@ jobs:
               wm.addView(root, lp);
               snap(wm, lp);
             }
+            void setHiddenNow(final boolean hide) {
+              h.post(new Runnable() { public void run() {
+                if (root != null) root.setVisibility(hide ? View.GONE : View.VISIBLE);
+              } });
+            }
             void snap(final WindowManager wm, final WindowManager.LayoutParams lp) {
               root.postDelayed(new Runnable() { public void run() {
                 int sw = getResources().getDisplayMetrics().widthPixels;
-                int to = right ? sw - root.getWidth() : 0;
+                int margin = dp(6);
+                int to = right ? Math.max(margin, sw - root.getWidth() - margin) : margin;
                 ValueAnimator an = ValueAnimator.ofInt(lp.x, to);
                 an.setDuration(150);
                 an.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -394,6 +426,8 @@ jobs:
             public void onProviderEnabled(String a) {}
             public void onProviderDisabled(String a) { acc = -1; }
             public void onDestroy() {
+              instance = null;
+              hideForHud = false;
               alive = false;
               acc = -1;
               h.removeCallbacks(tick);
