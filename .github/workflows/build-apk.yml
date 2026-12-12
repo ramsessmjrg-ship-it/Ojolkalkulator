@@ -1,4 +1,4 @@
-name: Build APK Ojol Kalkulator
+name: Build APK Trip Tracker
 on:
   workflow_dispatch:
 permissions:
@@ -17,7 +17,7 @@ jobs:
           J=app/src/main/java/com/ojol/kalkulator
           A=app/src/main/assets
           mkdir -p $J $A/css $A/webfonts
-          if [ -f ojol-v5.html ]; then cp ojol-v5.html $A/index.html; else cp ojol.html $A/index.html; fi
+          cp ojol.html $A/index.html
           curl -fsSL https://cdn.tailwindcss.com/3.4.17 -o $A/tw.js
           F=https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0
           curl -fsSL $F/css/all.min.css -o $A/css/fa.css
@@ -47,7 +47,7 @@ jobs:
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-            <application android:label="Ojol Kalkulator" android:icon="@android:drawable/ic_menu_mylocation" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="Trip Tracker" android:icon="@android:drawable/ic_menu_mylocation" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -151,7 +151,7 @@ jobs:
             static volatile boolean alive, appVisible, hideForHud;
             static volatile int acc = -1;
             static volatile Track instance;
-            static final int GREEN = 0xFF22C55E, AMBER = 0xFFF59E0B, MUTED = 0xFF8A9A92;
+            static final int GREEN = 0xFF93AACA, AMBER = 0xFFF59E0B, MUTED = 0xFF8A9A92;
             Location anchor;
             LinearLayout root, card;
             FrameLayout pill;
@@ -207,7 +207,7 @@ jobs:
             Notification note(String text) {
               PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
               return new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("Ojol Kalkulator").setContentText(text).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true).build();
+                .setContentTitle("Trip Tracker").setContentText(text).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true).build();
             }
             int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
             GradientDrawable shape(int color, int r) {
@@ -308,7 +308,7 @@ jobs:
               pc.setOrientation(LinearLayout.VERTICAL);
               pc.setGravity(Gravity.CENTER);
               pKm = tv(15, Color.WHITE, true);
-              TextView pu = tv(10, 0xFFA7F3D0, true);
+              TextView pu = tv(10, 0xFFC3D0E3, true);
               pu.setText("KM");
               pc.addView(pKm);
               pc.addView(pu);
@@ -344,7 +344,7 @@ jobs:
               openBtn.setText("Buka aplikasi");
               openBtn.setGravity(Gravity.CENTER);
               openBtn.setPadding(0, dp(11), 0, dp(11));
-              openBtn.setBackground(shape(0x2622C55E, 12));
+              openBtn.setBackground(shape(0x2693AACA, 12));
               LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
               bp.setMargins(dp(14), 0, dp(14), dp(14));
               card.addView(head, new LinearLayout.LayoutParams(-1, -2));
@@ -429,5 +429,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk OjolKalkulator.apk
-          gh release create "v${{ github.run_number }}" OjolKalkulator.apk --title "Ojol Kalkulator v${{ github.run_number }}" --notes "APK siap pasang"
+          cp app/build/outputs/apk/debug/app-debug.apk TripTracker.apk
+          gh release create "v${{ github.run_number }}" TripTracker.apk --title "Trip Tracker v${{ github.run_number }}" --notes "APK siap pasang"
