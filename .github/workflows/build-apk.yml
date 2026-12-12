@@ -65,9 +65,10 @@ jobs:
           import android.webkit.*;
 
           public class MainActivity extends Activity {
+            WebView w;
             protected void onCreate(Bundle b) {
               super.onCreate(b);
-              WebView w = new WebView(this);
+              w = new WebView(this);
               w.getSettings().setJavaScriptEnabled(true);
               w.getSettings().setDomStorageEnabled(true);
               w.getSettings().setAllowFileAccess(true);
@@ -82,8 +83,8 @@ jobs:
             void open(String action) {
               startActivity(new Intent(action, Uri.parse("package:" + getPackageName())));
             }
-            protected void onStart() { super.onStart(); Track.appVisible = true; }
-            protected void onStop() { super.onStop(); Track.appVisible = false; }
+            protected void onStart() { super.onStart(); Track.appVisible = true; if (w != null) { w.onResume(); w.resumeTimers(); } }
+            protected void onStop() { super.onStop(); Track.appVisible = false; if (w != null) { w.onPause(); w.pauseTimers(); } }
             class Bridge {
               @JavascriptInterface public void keepOn(boolean on) {
                 runOnUiThread(() -> { if (on) getWindow().addFlags(128); else getWindow().clearFlags(128); });
@@ -155,8 +156,9 @@ jobs:
             FrameLayout pill;
             TextView pKm, status, kmT, rpT, tmT, openBtn;
             View dot;
-            boolean open, right = true;
-            PowerManager.WakeLock lock;
+            boolean open, right = true, reg;
+            int lastKey = -1;
+            long lastNote;
             final Handler h = new Handler(Looper.getMainLooper());
             final Runnable tick = new Runnable() { public void run() { refresh(); h.postDelayed(this, 1000); } };
 
@@ -164,6 +166,12 @@ jobs:
             static long elapsed(SharedPreferences s) {
               boolean on = s.getBoolean("running", false) && !s.getBoolean("paused", false);
               return s.getLong("ms", 0) + (on ? System.currentTimeMillis() - s.getLong("since", 0) : 0);
+            }
+            void gps(boolean on) {
+              try {
+                if (on && !reg) { getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000, 0, this); reg = true; }
+                else if (!on && reg) { getSystemService(LocationManager.class).removeUpdates(this); reg = false; anchor = null; }
+              } catch (SecurityException e) {}
             }
             public IBinder onBind(Intent i) { return null; }
 
@@ -173,9 +181,7 @@ jobs:
                 getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("t", "Pelacakan", NotificationManager.IMPORTANCE_LOW));
                 startForeground(1, note("Mencari GPS..."));
                 if (!alive) {
-                  getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this);
-                  lock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ojol:gps");
-                  lock.acquire(16 * 3600 * 1000L);
+                  gps(!p(this).getBoolean("paused", false));
                   alive = true;
                   h.post(tick);
                 }
@@ -234,26 +240,38 @@ jobs:
             }
             void refresh() {
               SharedPreferences s = p(this);
-              float km = s.getFloat("km", 0);
               boolean paused = s.getBoolean("paused", false);
+              gps(!paused);
+              if (!getSystemService(PowerManager.class).isInteractive()) return;
+              float km = s.getFloat("km", 0);
               long t = elapsed(s) / 1000;
               long rp = Math.round(km * s.getFloat("rate", 350));
               java.util.Locale id = new java.util.Locale("id");
               String time = String.format("%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
-              getSystemService(NotificationManager.class).notify(1, note(String.format(id, "%.2f km  -  Modal Rp %,d  -  ", km, rp) + time));
+              long now = SystemClock.elapsedRealtime();
+              if (now - lastNote > 5000) {
+                lastNote = now;
+                getSystemService(NotificationManager.class).notify(1, note(String.format(id, "%.2f km  -  Modal Rp %,d  -  ", km, rp) + time));
+              }
+              if (appVisible) return;
               if (root == null && Settings.canDrawOverlays(this)) addBubble();
               if (root == null) return;
+              root.setVisibility(View.VISIBLE);
               int ac = paused ? AMBER : GREEN;
-              root.setVisibility(appVisible ? View.GONE : View.VISIBLE);
-              pill.setBackground(dock(0xF0121815, 28, 2, ac));
-              card.setBackground(dock(0xF2111714, 18, 1, 0x33FFFFFF));
-              dot.setBackground(shape(ac, 4));
-              status.setText(paused ? "DIJEDA" : "BERJALAN");
-              status.setTextColor(ac);
-              pKm.setText(String.format(id, "%.2f", km));
-              kmT.setText(String.format(id, "%.2f", km));
-              rpT.setText(String.format(id, "Rp %,d", rp));
-              tmT.setText(time);
+              int key = (paused ? 1 : 0) | (right ? 2 : 0);
+              if (key != lastKey) {
+                lastKey = key;
+                pill.setBackground(dock(0xF0121815, 28, 2, ac));
+                card.setBackground(dock(0xF2111714, 18, 1, 0x33FFFFFF));
+                dot.setBackground(shape(ac, 4));
+                status.setText(paused ? "DIJEDA" : "BERJALAN");
+                status.setTextColor(ac);
+              }
+              if (open) {
+                kmT.setText(String.format(id, "%.2f", km));
+                rpT.setText(String.format(id, "Rp %,d", rp));
+                tmT.setText(time);
+              } else pKm.setText(String.format(id, "%.2f", km));
             }
             void addBubble() {
               final WindowManager wm = getSystemService(WindowManager.class);
@@ -372,8 +390,7 @@ jobs:
               alive = false;
               acc = -1;
               h.removeCallbacks(tick);
-              getSystemService(LocationManager.class).removeUpdates(this);
-              if (lock != null && lock.isHeld()) lock.release();
+              gps(false);
               if (root != null) getSystemService(WindowManager.class).removeView(root);
             }
           }
