@@ -133,6 +133,7 @@ jobs:
           EOF
           cat > $J/Track.java <<'EOF'
           package com.ojol.kalkulator;
+          import android.animation.ValueAnimator;
           import android.app.*;
           import android.content.*;
           import android.graphics.Color;
@@ -152,7 +153,8 @@ jobs:
             FrameLayout icon;
             View dot;
             TextView title, kmT, rpT, tmT;
-            boolean open;
+            boolean open, right = true;
+            TextView openBtn;
             PowerManager.WakeLock lock;
             final Handler h = new Handler(Looper.getMainLooper());
             final Runnable tick = new Runnable() { public void run() { refresh(); h.postDelayed(this, 1000); } };
@@ -224,7 +226,7 @@ jobs:
               final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
               lp.gravity = Gravity.TOP | Gravity.LEFT;
-              lp.x = dp(12);
+              lp.x = getResources().getDisplayMetrics().widthPixels - dp(56);
               lp.y = dp(160);
               root = new LinearLayout(this);
               root.setOrientation(LinearLayout.VERTICAL);
@@ -253,26 +255,57 @@ jobs:
               LinearLayout row = new LinearLayout(this);
               kmT = col(); rpT = col(); tmT = col();
               row.addView(kmT); row.addView(rpT); row.addView(tmT);
+              openBtn = new TextView(this);
+              openBtn.setText("Buka Aplikasi  \u25B6");
+              openBtn.setTextColor(0xFF34D399);
+              openBtn.setTextSize(14);
+              openBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+              openBtn.setGravity(Gravity.CENTER);
+              openBtn.setPadding(0, dp(10), 0, dp(12));
               card.addView(title, new LinearLayout.LayoutParams(-1, -2));
               card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+              card.addView(openBtn, new LinearLayout.LayoutParams(-1, -2));
               card.setVisibility(View.GONE);
               root.addView(icon);
               root.addView(card, new LinearLayout.LayoutParams(dp(280), -2));
               root.setOnTouchListener(new View.OnTouchListener() {
                 float dx, dy, sx, sy;
                 public boolean onTouch(View v, MotionEvent ev) {
-                  if (ev.getAction() == MotionEvent.ACTION_DOWN) { sx = ev.getRawX(); sy = ev.getRawY(); dx = lp.x - sx; dy = lp.y - sy; }
-                  else if (ev.getAction() == MotionEvent.ACTION_MOVE) { lp.x = (int) (ev.getRawX() + dx); lp.y = (int) (ev.getRawY() + dy); wm.updateViewLayout(root, lp); }
-                  else if (ev.getAction() == MotionEvent.ACTION_UP && Math.hypot(ev.getRawX() - sx, ev.getRawY() - sy) < dp(6)) {
-                    open = !open;
-                    icon.setVisibility(open ? View.GONE : View.VISIBLE);
-                    card.setVisibility(open ? View.VISIBLE : View.GONE);
-                    wm.updateViewLayout(root, lp);
+                  int a = ev.getAction();
+                  if (a == MotionEvent.ACTION_DOWN) { sx = ev.getRawX(); sy = ev.getRawY(); dx = lp.x - sx; dy = lp.y - sy; }
+                  else if (a == MotionEvent.ACTION_MOVE) { lp.x = (int) (ev.getRawX() + dx); lp.y = (int) (ev.getRawY() + dy); wm.updateViewLayout(root, lp); }
+                  else if (a == MotionEvent.ACTION_UP) {
+                    if (Math.hypot(ev.getRawX() - sx, ev.getRawY() - sy) >= dp(6)) {
+                      right = lp.x + root.getWidth() / 2 > getResources().getDisplayMetrics().widthPixels / 2;
+                    } else {
+                      boolean openApp = open && ev.getY() >= card.getTop() + openBtn.getTop();
+                      if (openApp) startActivity(new Intent(Track.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                      open = openApp ? false : !open;
+                      icon.setVisibility(open ? View.GONE : View.VISIBLE);
+                      card.setVisibility(open ? View.VISIBLE : View.GONE);
+                    }
+                    snap(wm, lp);
                   }
                   return true;
                 }
               });
               wm.addView(root, lp);
+              snap(wm, lp);
+            }
+            void snap(final WindowManager wm, final WindowManager.LayoutParams lp) {
+              root.postDelayed(new Runnable() { public void run() {
+                int sw = getResources().getDisplayMetrics().widthPixels;
+                int to = right ? sw - root.getWidth() : 0;
+                ValueAnimator an = ValueAnimator.ofInt(lp.x, to);
+                an.setDuration(150);
+                an.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                  public void onAnimationUpdate(ValueAnimator v) {
+                    lp.x = (Integer) v.getAnimatedValue();
+                    try { wm.updateViewLayout(root, lp); } catch (Exception e) {}
+                  }
+                });
+                an.start();
+              } }, 60);
             }
             public void onLocationChanged(Location l) {
               acc = Math.round(l.getAccuracy());
