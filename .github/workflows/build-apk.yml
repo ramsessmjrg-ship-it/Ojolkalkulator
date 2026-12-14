@@ -124,7 +124,7 @@ jobs:
                 if (s.getBoolean("running", false) && !Track.alive)
                   runOnUiThread(() -> startForegroundService(new Intent(MainActivity.this, Track.class)));
                 return "{\"running\":" + s.getBoolean("running", false) + ",\"paused\":" + s.getBoolean("paused", false)
-                  + ",\"km\":" + s.getFloat("km", 0) + ",\"sec\":" + Track.elapsed(s) / 1000 + ",\"acc\":" + Track.acc + "}";
+                  + ",\"km\":" + s.getFloat("km", 0) + ",\"sec\":" + Track.elapsed(s) / 1000 + ",\"acc\":" + Track.acc + ",\"spd\":" + (android.os.SystemClock.elapsedRealtime() - Track.spdAt < 10000 ? Math.round(Track.spd * 3.6f) : 0) + "}";
               }
               @JavascriptInterface public void share(String text) {
                 startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Ekspor"));
@@ -150,6 +150,8 @@ jobs:
           public class Track extends Service implements LocationListener {
             static volatile boolean alive, appVisible, hideForHud;
             static volatile int acc = -1;
+            static volatile float spd;
+            static volatile long spdAt;
             static volatile Track instance;
             static final int GREEN = 0xFF93AACA, AMBER = 0xFFF59E0B, MUTED = 0xFF8A9A92;
             Location anchor;
@@ -401,6 +403,8 @@ jobs:
               float d = anchor == null ? 0f : anchor.distanceTo(l);
               double sec = anchor == null ? 1.0 : Math.max((l.getElapsedRealtimeNanos() - anchor.getElapsedRealtimeNanos()) / 1e9, 1.0);
               float speed = l.hasSpeed() ? l.getSpeed() : (float) (d / sec);
+              spd = speed;
+              spdAt = android.os.SystemClock.elapsedRealtime();
               still = speed < 1.2f ? still + 1 : 0;
               setIvl(still >= 5 ? 15000 : 4000);
               if (anchor == null) { anchor = l; return; }
