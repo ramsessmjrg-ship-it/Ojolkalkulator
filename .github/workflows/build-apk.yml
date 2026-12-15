@@ -36,6 +36,25 @@ jobs:
             defaultConfig { applicationId 'com.ojol.kalkulator'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
           }
           EOF
+          # ikon aplikasi: logo motor yang sama dengan di dalam aplikasi
+          python3 - <<'PY'
+          import os, re, urllib.request
+          url = 'https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.4.0/svgs/solid/motorcycle.svg'
+          d = re.search(r' d="([^"]+)"', urllib.request.urlopen(url).read().decode()).group(1)
+          ns = 'xmlns:android="http://schemas.android.com/apk/res/android"'
+          def vector(bg):
+              return (f'<vector {ns} android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">'
+                      + bg + '<group android:scaleX="0.0875" android:scaleY="0.0875" android:translateX="26" android:translateY="31.6">'
+                      + f'<path android:fillColor="#FFFFFF" android:pathData="{d}"/></group></vector>')
+          def save(path, text):
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              open(path, 'w').write(text)
+          res = 'app/src/main/res/'
+          save(res + 'drawable/ic_motor.xml', vector('<path android:fillColor="#54749C" android:pathData="M54,0a54,54 0 1,0 0.1,0z"/>'))
+          save(res + 'drawable/ic_motor_depan.xml', vector(''))
+          save(res + 'values/ic_motor_warna.xml', '<resources><color name="ic_motor_latar">#54749C</color></resources>')
+          save(res + 'drawable-anydpi-v26/ic_motor.xml', f'<adaptive-icon {ns}><background android:drawable="@color/ic_motor_latar"/><foreground android:drawable="@drawable/ic_motor_depan"/></adaptive-icon>')
+          PY
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
@@ -47,7 +66,7 @@ jobs:
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-            <application android:label="Trip Tracker" android:icon="@android:drawable/ic_menu_mylocation" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="Trip Tracker" android:icon="@drawable/ic_motor" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
