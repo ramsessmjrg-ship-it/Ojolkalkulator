@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trip Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['Barlow Condensed', 'Roboto Condensed', 'sans-serif'],
+                    },
+                    colors: {
+                        grab: {
+                            DEFAULT: '#54749C',
+                            dark: '#425D80',
+                            light: '#93AACA',
+                            glow: 'rgba(84, 116, 156, 0.25)'
+                        },
+                        surface: {
+                            950: '#0A0B0D',
+                            900: '#111317',
+                            800: '#191C22',
+                            700: '#242932',
+                            600: '#323844'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            overscroll-behavior-y: contain;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+        input {
+            user-select: text;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.85; }
+            75% { transform: scale(1.7); opacity: 0; }
+            100% { transform: scale(0.8); opacity: 0; }
+        }
+        .gps-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 9999px;
+            background-color: #54749C;
+            animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(16px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.25s ease-out forwards;
+        }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 99px; }
+        html.dark ::-webkit-scrollbar-thumb { background: #242932; }
+    </style>
+<style>
+        .jam .detik, .jam .menit { transform-origin:20px 20px; transition:transform .35s cubic-bezier(.4,2,.6,1); }
+        .dial .jarum { transform-origin:60px 60px; transform:rotate(-90deg); transition:transform 1s ease; }
+        .dial .isi { transition:stroke-dasharray 1s ease; }
+        #motor { text-align:center; font-size:2.5rem; line-height:1; }
+        #motor i { display:inline-block; }
+        #motor .jalan { height:3px; margin:6px auto 0; width:60%; opacity:.35;
+            background:repeating-linear-gradient(90deg,currentColor 0 16px,transparent 16px 28px); }
+        #motor.gas i { animation:guncang .35s ease-in-out infinite alternate; }
+        #motor.gas .jalan { animation:aspal .4s linear infinite; }
+        @keyframes guncang { to { transform:translateY(-3px) rotate(-2deg); } }
+        @keyframes aspal { to { background-position-x:-28px; } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center pb-28 bg-slate-100 text-slate-900 dark:bg-surface-950 dark:text-gray-100">
+
+    <!-- Header Ringkas -->
+    <header class="w-full max-w-md bg-white/90 dark:bg-surface-900/90 backdrop-blur-md border-b border-slate-200 dark:border-surface-700/70 sticky top-0 z-30 px-4 py-3 flex items-center justify-between transition-colors">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-grab/15 flex items-center justify-center text-grab">
+                <i class="fa-solid fa-motorcycle text-lg"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">Trip Tracker</h1>
+                    
+                </div>
+                <p id="today-date" class="text-[11px] text-slate-500 dark:text-gray-400 font-medium"></p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <!-- Tombol Toggle Tema Terang / Gelap -->
+            <button onclick="toggleTheme()" class="w-10 h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-800 dark:hover:bg-surface-700 border border-slate-200 dark:border-surface-700 text-slate-700 dark:text-amber-300 flex items-center justify-center transition active:scale-90" aria-label="Ganti Tema" title="Mode Terang / Gelap">
+                <i id="theme-icon" class="fa-solid fa-sun text-sm"></i>
+            </button>
+            <!-- Tombol Pengaturan -->
+            <button onclick="toggleSettingsModal()" class="w-10 h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-800 dark:hover:bg-surface-700 border border-slate-200 dark:border-surface-700 text-slate-700 dark:text-gray-200 flex items-center justify-center transition active:scale-90" aria-label="Pengaturan">
+                <i class="fa-solid fa-sliders text-sm"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Toast Notifikasi -->
+    <div id="toast-box" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm bg-white/95 dark:bg-surface-800/95 backdrop-blur-md border border-grab text-slate-900 dark:text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-semibold transition-all">
+        <i id="toast-icon" class="fa-solid fa-circle-info text-grab text-base"></i>
+        <span id="toast-msg" class="leading-snug">Pesan notifikasi</span>
+    </div>
+
+    <!-- Kontainer Utama -->
+    <main class="w-full max-w-md px-4 pt-3.5 space-y-3.5">
+
+        <!-- ========================================== -->
+        <!-- TAB 1: NARIK (TRACKER & KALKULASI)         -->
+        <!-- ========================================== -->
+        <div id="view-tracker" class="space-y-3.5 animate-slide-up">
+
+            <!-- Strip Rekap Kilat Hari Ini (Bisa diklik ke tab riwayat) -->
+            <div onclick="switchTab('history')" class="bg-white dark:bg-surface-800/90 hover:bg-slate-50 dark:hover:bg-surface-800 active:scale-[0.99] transition cursor-pointer rounded-2xl p-3.5 border border-slate-200 dark:border-surface-700/80 shadow-sm flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-grab/15 text-grab flex items-center justify-center">
+                        <i class="fa-solid fa-wallet text-sm"></i>
+                    </div>
+                    <div>
+                        <p class="text-[11px] text-slate-500 dark:text-gray-400 font-medium">Laba Bersih Hari Ini</p>
+                        <p id="summary-net-mini" class="text-base font-extrabold text-grab tracking-tight">Rp 0</p>
+                    </div>
+                </div>
+                <div class="text-right flex items-center gap-2.5">
+                    <div>
+                        <p class="text-[11px] text-slate-500 dark:text-gray-400"><span id="summary-km-mini" class="text-slate-900 dark:text-white font-bold">0.0</span> km</p>
+                        <p class="text-[11px] text-slate-500 dark:text-gray-400"><span id="summary-orders-mini" class="text-slate-900 dark:text-white font-bold">0</span> order</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-xs text-slate-400 dark:text-gray-500"></i>
+                </div>
+            </div>
+
+            <!-- KARTU UTAMA: TRACKER GPS & STOPWATCH -->
+            <section id="tracker-card" class="bg-white dark:bg-surface-800 rounded-3xl p-5 border border-slate-200 dark:border-surface-700/90 space-y-4 relative overflow-hidden">
+                <!-- Baris Status GPS & Tombol HUD Layar Penuh -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 bg-slate-100 dark:bg-surface-900/90 px-3 py-2 rounded-xl border border-slate-200 dark:border-surface-700/80 flex-1 min-w-0">
+                        <span id="gps-dot" class="relative w-2.5 h-2.5 rounded-full bg-slate-400 dark:bg-gray-500 shrink-0"></span>
+                        <span id="gps-status-text" class="text-xs font-semibold text-slate-700 dark:text-gray-300 truncate">GPS Siap</span>
+                        <span id="gps-accuracy" class="text-xs text-slate-500 dark:text-gray-500 font-mono ml-auto shrink-0">-</span>
+                    </div>
+                    <button onclick="openFull()" class="px-3.5 py-2 rounded-xl bg-grab/15 hover:bg-grab/25 border border-grab/40 text-grab-dark dark:text-grab text-xs font-extrabold flex items-center gap-1.5 shrink-0 active:scale-95 transition shadow-sm" title="Mode Layar Penuh di Motor">
+                        <i class="fa-solid fa-expand"></i>
+                        <span>Layar Penuh</span>
+                    </button>
+                </div>
+
+                <!-- Display Angka Utama (Jarak Tempuh & Modal Jalan) -->
+                <div id="motor" aria-hidden="true">
+                    <i class="fa-solid fa-motorcycle text-grab"></i>
+                    <div class="jalan"></div>
+                </div>
+
+                <div class="text-center py-2">
+                    <p class="text-sm text-slate-500 dark:text-gray-400 mb-1">Jarak tempuh</p>
+                    <div class="flex items-baseline justify-center gap-1.5">
+                        <span id="display-km" class="text-6xl font-bold tracking-normal text-slate-900 dark:text-white font-mono tabular-nums">0.00</span>
+                        <span class="text-lg font-extrabold text-grab">KM</span>
+                    </div>
+                    <div class="mt-3">
+                        <p class="text-sm text-slate-500 dark:text-gray-400 mb-1">Modal jalan</p>
+                        <strong id="live-cost" class="block whitespace-nowrap text-6xl font-bold tracking-normal font-mono tabular-nums text-rose-800 dark:text-rose-300">Rp 0</strong>
+                    </div>
+                </div>
+
+                <!-- Metrik Sekunder: Durasi & Rata-rata Kecepatan -->
+                <div class="grid grid-cols-2 border-y border-slate-200 dark:border-surface-700 divide-x divide-slate-200 dark:divide-surface-700">
+                    <div class="py-3 px-2"><div class="w-full mx-auto flex flex-col items-center justify-end leading-none" style="max-width:160px;aspect-ratio:120/68">
+                            <svg class="jam text-grab" viewBox="0 0 40 40" width="42" height="42" aria-hidden="true">
+                                <circle cx="20" cy="20" r="17" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/>
+                                <circle cx="20" cy="20" r="13" fill="none" stroke="#94a3b8" stroke-width="2" pathLength="120" stroke-dasharray="1 9" stroke-dashoffset=".5"/>
+                                <circle class="isi" cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3" pathLength="60" stroke-dasharray="0 60" transform="rotate(-90 20 20)"/>
+                                <line class="menit" x1="20" y1="20" x2="20" y2="11" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                                <line class="detik" x1="20" y1="24" x2="20" y2="6" stroke="#c0605a" stroke-width="1.4" stroke-linecap="round"/>
+                                <circle cx="20" cy="20" r="2.4" fill="#c0605a"/>
+                            </svg>
+                            <p class="text-lg font-bold font-mono tabular-nums h-6 flex items-end text-slate-900 dark:text-white"><span id="display-timer">00:00:00</span></p>
+                            <p class="text-[10px] mt-0.5 text-slate-500 dark:text-gray-400">Durasi</p>
+                        </div></div>
+                    <div class="py-3 px-2"><div class="relative w-full mx-auto" style="max-width:160px">
+                            <svg class="dial block text-grab" viewBox="0 0 120 68" width="100%" aria-hidden="true">
+                                <path d="M10 60A50 50 0 0 1 110 60" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="8"/>
+                                <path class="isi" d="M10 60A50 50 0 0 1 110 60" fill="none" stroke="currentColor" stroke-width="8" pathLength="100" stroke-dasharray="0 100"/>
+                                <polygon class="jarum" points="60,6 63.5,21 60,26 56.5,21" fill="#c0605a" stroke="#fff" stroke-width=".8" stroke-linejoin="round"/>
+                            </svg>
+                            <div class="absolute inset-x-0 bottom-0 text-center leading-none">
+                                <p class="text-2xl font-bold font-mono tabular-nums h-6 flex items-end justify-center text-slate-900 dark:text-white"><span id="display-speed">0</span></p>
+                                <p class="text-[10px] mt-0.5 text-slate-500 dark:text-gray-400">km/jam</p>
+                                <p class="text-[10px] mt-0.5 text-slate-500 dark:text-gray-400">Kecepatan saat ini</p>
+                            </div>
+                        </div></div>
+                </div>
+
+                <!-- Panel Koreksi Jarak (Dapat dibuka/tutup saat sesi aktif) -->
+                <div id="manual-adjust-wrapper" class="hidden">
+                    <button onclick="toggleManualDrawer()" class="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-surface-900/70 hover:bg-slate-200 dark:hover:bg-surface-900 border border-slate-200 dark:border-surface-700/80 flex items-center justify-between text-xs text-slate-700 dark:text-gray-300 font-semibold transition">
+                        <span><i class="fa-solid fa-compass-drafting text-amber-500 dark:text-amber-400 mr-1.5"></i>Koreksi Jarak / Odometer</span>
+                        <i id="manual-drawer-icon" class="fa-solid fa-chevron-down text-slate-400 dark:text-gray-500 transition-transform"></i>
+                    </button>
+                    <div id="manual-adjust-panel" class="hidden mt-2 bg-slate-50 dark:bg-surface-900/90 p-3 rounded-xl border border-slate-200 dark:border-surface-700 space-y-2.5">
+                        <div class="grid grid-cols-4 gap-2">
+                            <button onclick="adjustDistance(-0.5)" class="py-2.5 rounded-xl bg-white dark:bg-surface-800 hover:bg-slate-100 dark:hover:bg-surface-700 border border-slate-200 dark:border-surface-600/50 text-xs font-bold text-rose-600 dark:text-rose-300 active:scale-95 transition">-0.5</button>
+                            <button onclick="adjustDistance(0.5)" class="py-2.5 rounded-xl bg-white dark:bg-surface-800 hover:bg-slate-100 dark:hover:bg-surface-700 border border-slate-200 dark:border-surface-600/50 text-xs font-bold text-blue-600 dark:text-blue-300 active:scale-95 transition">+0.5</button>
+                            <button onclick="adjustDistance(1.0)" class="py-2.5 rounded-xl bg-white dark:bg-surface-800 hover:bg-slate-100 dark:hover:bg-surface-700 border border-slate-200 dark:border-surface-600/50 text-xs font-bold text-blue-600 dark:text-blue-300 active:scale-95 transition">+1.0</button>
+                            <button onclick="adjustDistance(2.0)" class="py-2.5 rounded-xl bg-white dark:bg-surface-800 hover:bg-slate-100 dark:hover:bg-surface-700 border border-slate-200 dark:border-surface-600/50 text-xs font-bold text-blue-600 dark:text-blue-300 active:scale-95 transition">+2.0</button>
+                        </div>
+                        <button onclick="openOdometerPrompt()" class="w-full py-2 rounded-xl bg-white dark:bg-surface-800 hover:bg-slate-100 dark:hover:bg-surface-700 text-xs text-grab-dark dark:text-grab font-bold border border-grab/30 transition">
+                            <i class="fa-solid fa-pen-to-square mr-1"></i> Ketik Angka Odometer Manual
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Utama (Ramah Ibu Jari) -->
+                <div>
+                    <div id="mode-box" class="grid grid-cols-2 gap-1 p-1 mb-3 rounded-2xl bg-slate-100 dark:bg-surface-900">
+                        <button id="mode-narik" onclick="setMode('narik')" class="py-2.5 rounded-xl text-sm font-bold">Narik</button>
+                        <button id="mode-pribadi" onclick="setMode('pribadi')" class="py-2.5 rounded-xl text-sm font-bold">Pribadi</button>
+                    </div>
+                    <button id="btn-start" onclick="startSession()" class="w-full py-4 px-6 rounded-2xl bg-grab hover:bg-grab-dark active:scale-[0.98] text-white font-extrabold text-lg flex items-center justify-center gap-3 transition">
+                        <i class="fa-solid fa-play text-xl"></i>
+                        <span>Mulai perjalanan</span>
+                    </button>
+
+                    <div id="active-controls" class="hidden grid grid-cols-3 gap-3">
+                        <button id="btn-pause" onclick="togglePause()" class="col-span-1 py-4 px-3 rounded-2xl bg-amber-500/15 border-2 border-amber-500/50 text-amber-600 dark:text-amber-300 font-extrabold text-sm flex flex-col items-center justify-center gap-1 active:scale-95 transition">
+                            <i id="pause-icon" class="fa-solid fa-pause text-lg"></i>
+                            <span id="pause-text">Jeda</span>
+                        </button>
+                        <button id="btn-finish" onclick="finishSession()" class="col-span-2 py-4 px-4 rounded-2xl bg-slate-600 hover:bg-slate-700 text-white font-extrabold text-base flex items-center justify-center gap-2.5 active:scale-[0.98] transition">
+                            <i class="fa-solid fa-flag-checkered text-lg"></i>
+                            <span>Selesai & hitung</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- KARTU INPUT PENDAPATAN (MUNCUL SAAT KLIK SELESAI) -->
+            <section class="bg-white dark:bg-surface-800 rounded-3xl p-5 border border-slate-200 dark:border-surface-700/90">
+                <h2 class="text-sm font-bold mb-3">Kalkulator modal</h2>
+                <label for="calc-km" class="block text-xs text-slate-500 dark:text-gray-400 mb-1">Jarak (km)</label>
+                <input id="calc-km" type="text" inputmode="decimal" placeholder="Contoh: 12,5" oninput="hitungModal()" class="w-full rounded-xl px-4 py-3 text-lg font-mono bg-slate-50 dark:bg-surface-900 border border-slate-200 dark:border-surface-700">
+                <div class="flex items-end justify-between mt-3 gap-3">
+                    <span id="calc-rate" class="text-xs text-slate-500 dark:text-gray-400">Modal</span>
+                    <strong id="calc-result" class="text-4xl font-bold font-mono tabular-nums text-rose-800 dark:text-rose-300">Rp 0</strong>
+                </div>
+            </section>
+
+            <section id="income-form-card" class="hidden bg-white dark:bg-surface-800 rounded-3xl p-5 border-2 border-grab shadow-2xl space-y-4 animate-slide-up">
+                <div class="flex items-center justify-between border-b border-slate-200 dark:border-surface-700 pb-3">
+                    <div class="flex items-center gap-2">
+                        <button onclick="cancelFinish()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-surface-700 text-slate-700 dark:text-gray-200 flex items-center justify-center active:scale-90 transition" aria-label="Kembali">
+                            <i class="fa-solid fa-arrow-left text-xs"></i>
+                        </button>
+                        <h2 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i class="fa-solid fa-coins text-grab"></i> Input Pendapatan
+                        </h2>
+                    </div>
+                    <span id="form-session-meta" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-surface-900 text-grab-dark dark:text-grab font-bold">0.00 km • 0 mnt</span>
+                </div>
+
+                <div class="space-y-3.5">
+                    <div>
+                        <label for="input-gross" class="block text-xs font-bold text-slate-700 dark:text-gray-300 mb-1.5">Pendapatan Kotor (Rp) <span class="text-rose-500">*</span></label>
+                        <div class="relative">
+                            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-gray-400 font-extrabold text-lg">Rp</span>
+                            <input type="number" id="input-gross" inputmode="numeric" placeholder="0" class="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-surface-900 border-2 border-slate-300 dark:border-surface-600 focus:border-grab focus:outline-none text-slate-900 dark:text-white text-2xl font-extrabold font-mono">
+                        </div>
+                        <!-- Tombol Cepat Nominal -->
+                        <div class="grid grid-cols-4 gap-2 mt-2">
+                            <button type="button" onclick="addGrossQuick(5000)" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-700 dark:hover:bg-surface-600 text-xs font-bold text-slate-800 dark:text-gray-200 active:scale-95 transition">+5rb</button>
+                            <button type="button" onclick="addGrossQuick(10000)" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-700 dark:hover:bg-surface-600 text-xs font-bold text-slate-800 dark:text-gray-200 active:scale-95 transition">+10rb</button>
+                            <button type="button" onclick="addGrossQuick(20000)" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-700 dark:hover:bg-surface-600 text-xs font-bold text-slate-800 dark:text-gray-200 active:scale-95 transition">+20rb</button>
+                            <button type="button" onclick="addGrossQuick(50000)" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-700 dark:hover:bg-surface-600 text-xs font-bold text-slate-800 dark:text-gray-200 active:scale-95 transition">+50rb</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="input-orders" class="block text-xs font-bold text-slate-700 dark:text-gray-300 mb-1.5">Jumlah Order</label>
+                            <div class="flex items-center bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-surface-600 rounded-xl overflow-hidden">
+                                <button type="button" onclick="stepOrder(-1)" class="px-3.5 py-3 text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white font-bold active:bg-slate-200 dark:active:bg-surface-700">-</button>
+                                <input type="number" id="input-orders" inputmode="numeric" placeholder="1" class="w-full text-center bg-transparent focus:outline-none text-slate-900 dark:text-white font-bold">
+                                <button type="button" onclick="stepOrder(1)" class="px-3.5 py-3 text-grab hover:text-grab-light font-bold active:bg-slate-200 dark:active:bg-surface-700">+</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="input-final-km" class="block text-xs font-bold text-slate-700 dark:text-gray-300 mb-1.5">Total Jarak (KM)</label>
+                            <input type="number" id="input-final-km" step="0.01" inputmode="decimal" class="w-full px-3.5 py-3 rounded-xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-surface-600 focus:border-grab focus:outline-none text-slate-900 dark:text-white font-bold font-mono text-center">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-2.5 pt-2">
+                    <button onclick="cancelFinish()" class="w-1/3 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 dark:bg-surface-700 dark:hover:bg-surface-600 text-slate-700 dark:text-gray-300 font-bold text-sm active:scale-95 transition">Batal</button>
+                    <button onclick="calculateAndSave()" class="w-2/3 py-3.5 rounded-2xl bg-grab hover:bg-grab-dark text-white font-extrabold text-base active:scale-95 transition">HITUNG & SIMPAN</button>
+                </div>
+            </section>
+
+            <!-- KARTU HASIL ANALISIS SESI -->
+            <section id="result-analysis-card" class="hidden bg-white dark:bg-surface-800 rounded-3xl p-5 border border-slate-200 dark:border-surface-700 shadow-2xl space-y-4 animate-slide-up">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Hasil Analisis Sesi</h3>
+                    <span id="viability-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-grab/20 text-grab-dark dark:text-grab border border-grab/40">LAYAK</span>
+                </div>
+
+                <div class="bg-slate-50 dark:bg-surface-900 rounded-2xl p-4 border border-slate-200 dark:border-surface-700 text-center">
+                    <p class="text-xs text-slate-500 dark:text-gray-400 font-semibold mb-1">Laba Bersih Didapat</p>
+                    <p id="res-net-profit" class="text-4xl font-extrabold text-grab font-mono tracking-tight">Rp 0</p>
+                    <p id="res-viability-note" class="text-xs text-slate-500 dark:text-gray-400 mt-2"></p>
+                </div>
+
+                <div class="space-y-2 text-sm bg-slate-50 dark:bg-surface-900/50 p-3.5 rounded-2xl border border-slate-200 dark:border-surface-700/60">
+                    <div class="flex justify-between py-1">
+                        <span class="text-slate-500 dark:text-gray-400">Pendapatan Kotor</span>
+                        <span id="res-gross" class="font-bold text-slate-900 dark:text-white font-mono">Rp 0</span>
+                    </div>
+                    <div class="flex justify-between py-1">
+                        <span class="text-slate-500 dark:text-gray-400">Jarak & Durasi</span>
+                        <span id="res-dist-time" class="font-semibold text-slate-700 dark:text-gray-200">0.00 km • 0 mnt</span>
+                    </div>
+                    <div class="flex justify-between py-1">
+                        <span class="text-slate-500 dark:text-gray-400">Modal Jalan (<span id="res-rate-label">Rp 350</span>/km)</span>
+                        <span id="res-op-cost" class="font-bold text-rose-800 dark:text-rose-300 font-mono">- Rp 0</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="bg-slate-50 dark:bg-surface-900 p-3 rounded-2xl border border-slate-200 dark:border-surface-700 text-center">
+                        <p class="text-[11px] text-slate-500 dark:text-gray-400">Efisiensi Jarak</p>
+                        <p id="res-per-km" class="text-base font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">Rp 0/km</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-surface-900 p-3 rounded-2xl border border-slate-200 dark:border-surface-700 text-center">
+                        <p class="text-[11px] text-slate-500 dark:text-gray-400">Efisiensi Waktu</p>
+                        <p id="res-per-hour" class="text-base font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">Rp 0/jam</p>
+                    </div>
+                </div>
+
+                <button onclick="resetForNewTrip()" class="w-full py-4 rounded-2xl bg-grab hover:bg-grab-dark text-white font-extrabold text-base shadow-lg shadow-grab/25 flex items-center justify-center gap-2 active:scale-95 transition">
+                    <i class="fa-solid fa-rotate-right"></i> SIAP ORDER BERIKUTNYA
+                </button>
+            </section>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- TAB 2: RIWAYAT & REKAP HARIAN              -->
+        <!-- ========================================== -->
+        <div id="view-history" class="hidden space-y-3.5 animate-slide-up">
+            <!-- Header Sub-Menu Riwayat dengan Tombol Kembali -->
+            <div class="flex items-center justify-between bg-white dark:bg-surface-800/80 px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-surface-700/80 shadow-sm">
+                <button onclick="switchTab('tracker')" class="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-gray-200 hover:text-grab active:scale-95 transition py-1 px-2 rounded-xl bg-slate-100 dark:bg-surface-700">
+                    <i class="fa-solid fa-arrow-left text-grab"></i>
+                    <span>Kembali</span>
+                </button>
+                <span class="text-[11px] text-slate-400 dark:text-gray-500 font-medium">Geser kanan untuk kembali</span>
+            </div>
+
+            <!-- Kartu Rekap Hari Ini Lengkap -->
+            <section class="bg-white dark:bg-surface-800 rounded-2xl p-4 border border-slate-200 dark:border-surface-700 text-sm space-y-1">
+                <div class="flex justify-between items-baseline gap-3 pb-2 mb-1 border-b border-slate-200 dark:border-surface-700">
+                    <span class="font-bold">Laba hari ini</span>
+                    <p id="summary-net" class="text-2xl font-bold text-grab font-mono">Rp 0</p>
+                </div>
+                <div class="flex justify-between gap-3"><span class="text-slate-500 dark:text-gray-400">Kotor</span><span id="summary-gross" class="font-mono">Rp 0</span></div>
+                <div class="flex justify-between gap-3"><span class="text-slate-500 dark:text-gray-400">Modal</span><span id="summary-cost" class="font-mono">Rp 0</span></div>
+                <div class="flex justify-between gap-3"><span class="text-slate-500 dark:text-gray-400">Jarak / order</span><span><span id="summary-km">0.0</span> km / <span id="summary-orders">0</span></span></div>
+                <div class="flex justify-between gap-3"><span class="text-slate-500 dark:text-gray-400">Pribadi</span><span id="summary-personal" class="font-mono">Rp 0</span></div>
+            </section>
+
+            <!-- Daftar Riwayat & Alat Ekspor -->
+            <section class="bg-white dark:bg-surface-800 rounded-3xl p-4 border border-slate-200 dark:border-surface-700 shadow-md space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Catatan Sesi</h3>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="exportData('csv')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-700 dark:hover:bg-surface-600 text-xs font-bold text-slate-800 dark:text-gray-200 active:scale-95 transition">
+                            <i class="fa-solid fa-file-csv text-grab mr-1"></i>CSV
+                        </button>
+                        <button onclick="exportData('json')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-surface-700 dark:hover:bg-surface-600 text-xs font-bold text-slate-800 dark:text-gray-200 active:scale-95 transition">
+                            <i class="fa-solid fa-code text-sky-500 dark:text-sky-400 mr-1"></i>JSON
+                        </button>
+                        <button onclick="confirmClearHistory()" class="p-2 rounded-xl bg-slate-100 hover:bg-rose-100 dark:bg-surface-700 dark:hover:bg-rose-900/60 text-rose-500 dark:text-rose-400 text-xs active:scale-95 transition" title="Hapus Semua">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="history-list" class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-0.5">
+                    <!-- Item dirender via JS -->
+                </div>
+            </section>
+        </div>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-surface-900/95 backdrop-blur-md border-t border-slate-200 dark:border-surface-700/80 px-6 py-2 flex justify-center transition-colors">
+        <div class="w-full max-w-md grid grid-cols-2 gap-3">
+            <button id="nav-tracker" onclick="switchTab('tracker')" class="py-2.5 rounded-2xl bg-grab/15 text-grab-dark dark:text-grab font-extrabold text-xs flex flex-col items-center justify-center gap-1 transition">
+                <i class="fa-solid fa-gauge-simple-high text-base"></i>
+                <span>Perjalanan</span>
+            </button>
+            <button id="nav-history" onclick="switchTab('history')" class="py-2.5 rounded-2xl text-slate-500 hover:text-slate-800 dark:text-gray-400 dark:hover:text-gray-200 font-bold text-xs flex flex-col items-center justify-center gap-1 transition">
+                <i class="fa-solid fa-clock-rotate-left text-base"></i>
+                <span>Riwayat & Rekap</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Modal Pengaturan -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div id="settings-sheet" class="bg-white dark:bg-surface-800 w-full max-w-md rounded-3xl border border-slate-200 dark:border-surface-700 p-5 space-y-4 shadow-2xl animate-slide-up transition-transform">
+            <!-- Handle bar untuk gesture geser bawah -->
+            <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-surface-600 mx-auto -mt-1 mb-1"></div>
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-surface-700 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <button onclick="toggleSettingsModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-surface-700 text-slate-700 dark:text-gray-200 flex items-center justify-center active:scale-90 transition" aria-label="Kembali">
+                        <i class="fa-solid fa-arrow-left text-xs"></i>
+                    </button>
+                    <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-gear text-grab"></i> Pengaturan Operasional
+                    </h3>
+                </div>
+                <button onclick="toggleSettingsModal()" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-surface-700 text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-3.5">
+                <div>
+                    <label for="setting-cost-km" class="block text-xs font-bold text-slate-700 dark:text-gray-300 mb-1.5">Modal Bensin & Servis per KM (Rp)</label>
+                    <input type="number" id="setting-cost-km" inputmode="numeric" class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-surface-600 focus:border-grab focus:outline-none text-slate-900 dark:text-white font-extrabold font-mono text-lg">
+                    <p class="text-[11px] text-slate-500 dark:text-gray-400 mt-1">Standar motor harian: Rp 350/km (estimasi BBM + oli & perawatan rutin).</p>
+                </div>
+                <div>
+                    <label for="setting-target-km" class="block text-xs font-bold text-slate-700 dark:text-gray-300 mb-1.5">Target Minimal Laba Bersih per KM (Rp)</label>
+                    <input type="number" id="setting-target-km" inputmode="numeric" class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-surface-600 focus:border-grab focus:outline-none text-slate-900 dark:text-white font-extrabold font-mono text-lg">
+                    <p class="text-[11px] text-slate-500 dark:text-gray-400 mt-1">Batas minimal kelayakan trip (default Rp 1.000/km).</p>
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-2">
+                <button onclick="toggleSettingsModal()" class="w-1/2 py-3.5 rounded-2xl bg-slate-200 dark:bg-surface-700 text-slate-700 dark:text-gray-300 font-bold text-sm">Batal</button>
+                <button onclick="saveSettings()" class="w-1/2 py-3.5 rounded-2xl bg-grab text-white font-extrabold text-sm shadow-lg shadow-grab/25">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Dialog Custom (Odometer & Konfirmasi Hapus) -->
+    <div id="custom-dialog" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-surface-800 w-full max-w-sm rounded-3xl border border-slate-200 dark:border-surface-700 p-5 space-y-4 shadow-2xl animate-slide-up">
+            <h3 id="dialog-title" class="text-base font-extrabold text-slate-900 dark:text-white">Konfirmasi</h3>
+            <p id="dialog-desc" class="text-xs text-slate-600 dark:text-gray-300 leading-relaxed"></p>
+            <input type="number" id="dialog-input" step="0.1" inputmode="decimal" class="hidden w-full px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-surface-900 border border-slate-300 dark:border-surface-600 focus:border-grab focus:outline-none text-slate-900 dark:text-white font-extrabold font-mono text-xl text-center">
+            <div class="flex gap-2.5 pt-1">
+                <button onclick="closeCustomDialog()" class="w-1/2 py-3 rounded-2xl bg-slate-200 dark:bg-surface-700 text-slate-700 dark:text-gray-300 font-bold text-sm">Batal</button>
+                <button id="dialog-confirm-btn" class="w-1/2 py-3 rounded-2xl bg-grab text-white font-extrabold text-sm">Ya, Lanjut</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mode Layar Penuh (HUD Motor) -->
+    <div id="fs" class="hidden fixed inset-0 z-[9999] bg-slate-50 dark:bg-[#050706] text-slate-900 dark:text-white flex-col justify-between px-6 py-7 select-none transition-colors">
+        <!-- Top Bar HUD -->
+        <div class="flex items-center justify-between">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-grab/15 border border-grab/30 text-grab-dark dark:text-grab text-xs font-extrabold tracking-wider uppercase">
+                <span class="w-2 h-2 rounded-full bg-grab animate-pulse"></span>
+                <span>MODE LAYAR PENUH</span>
+            </div>
+            <button onclick="closeFull()" class="px-3.5 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-800 dark:text-gray-200 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition">
+                <i class="fa-solid fa-compress text-grab"></i>
+                <span>Tutup</span>
+            </button>
+        </div>
+
+        <!-- Center Primary Metric: Distance -->
+        <div class="my-auto text-center py-4">
+            <p class="text-xs font-extrabold tracking-[0.25em] text-slate-500 dark:text-gray-400 uppercase mb-2">Jarak Tempuh</p>
+            <div id="fs-km" class="text-[18vw] sm:text-8xl font-bold leading-none whitespace-nowrap font-mono tabular-nums text-grab dark:text-[#93AACA]">0,00</div>
+            <p class="text-sm font-extrabold tracking-[0.2em] text-slate-400 dark:text-gray-500 uppercase mt-2">Kilometer</p>
+            <p class="text-sm text-slate-500 dark:text-gray-400 mt-8 mb-2">Modal jalan</p>
+            <div id="fs-cost" class="text-[18vw] sm:text-8xl font-bold leading-none whitespace-nowrap font-mono tabular-nums text-rose-800 dark:text-rose-300">Rp 0</div>
+        </div>
+
+        <!-- Bottom Secondary Cards & Controls -->
+        <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 rounded-2xl p-3"><div class="w-full mx-auto flex flex-col items-center justify-end leading-none" style="max-width:160px;aspect-ratio:120/68">
+                            <svg class="jam text-grab" viewBox="0 0 40 40" width="42" height="42" aria-hidden="true">
+                                <circle cx="20" cy="20" r="17" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/>
+                                <circle cx="20" cy="20" r="13" fill="none" stroke="#94a3b8" stroke-width="2" pathLength="120" stroke-dasharray="1 9" stroke-dashoffset=".5"/>
+                                <circle class="isi" cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3" pathLength="60" stroke-dasharray="0 60" transform="rotate(-90 20 20)"/>
+                                <line class="menit" x1="20" y1="20" x2="20" y2="11" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                                <line class="detik" x1="20" y1="24" x2="20" y2="6" stroke="#c0605a" stroke-width="1.4" stroke-linecap="round"/>
+                                <circle cx="20" cy="20" r="2.4" fill="#c0605a"/>
+                            </svg>
+                            <p class="text-lg font-bold font-mono tabular-nums h-6 flex items-end text-slate-900 dark:text-white"><span id="fs-time">00:00:00</span></p>
+                            <p class="text-[10px] mt-0.5 text-slate-500 dark:text-gray-400">Durasi</p>
+                        </div></div>
+                <div class="bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 rounded-2xl p-3"><div class="relative w-full mx-auto" style="max-width:160px">
+                            <svg class="dial block text-grab" viewBox="0 0 120 68" width="100%" aria-hidden="true">
+                                <path d="M10 60A50 50 0 0 1 110 60" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="8"/>
+                                <path class="isi" d="M10 60A50 50 0 0 1 110 60" fill="none" stroke="currentColor" stroke-width="8" pathLength="100" stroke-dasharray="0 100"/>
+                                <polygon class="jarum" points="60,6 63.5,21 60,26 56.5,21" fill="#c0605a" stroke="#fff" stroke-width=".8" stroke-linejoin="round"/>
+                            </svg>
+                            <div class="absolute inset-x-0 bottom-0 text-center leading-none">
+                                <p class="text-2xl font-bold font-mono tabular-nums h-6 flex items-end justify-center text-slate-900 dark:text-white"><span id="fs-speed">0</span></p>
+                                <p class="text-[10px] mt-0.5 text-slate-500 dark:text-gray-400">km/jam</p>
+                                <p class="text-[10px] mt-0.5 text-slate-500 dark:text-gray-400">Kecepatan saat ini</p>
+                            </div>
+                        </div></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 pt-1">
+                <button id="fs-btn-pause" onclick="togglePause(); fsUpdate();" class="col-span-1 py-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition">
+                    <i id="fs-pause-icon" class="fa-solid fa-pause"></i>
+                    <span id="fs-pause-text">Jeda</span>
+                </button>
+                <button onclick="closeFull()" class="col-span-2 py-4 rounded-2xl bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/15 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition">
+                    <i class="fa-solid fa-arrow-left text-grab"></i>
+                    <span>Kembali ke Aplikasi</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- KONFIGURASI & STATE APLIKASI ---
+        const STORAGE_KEY_HISTORY = 'grab_vegarr_history_v1';
+        const STORAGE_KEY_SETTINGS = 'grab_vegarr_settings_v1';
+        const STORAGE_KEY_ACTIVE = 'grab_vegarr_active_session_v1';
+        const STORAGE_KEY_THEME = 'grab_vegarr_theme_v1';
+
+        let settings = {
+            costPerKm: 350,
+            targetNetPerKm: 1000
+        };
+
+        let sessionState = {
+            isRunning: false,
+            isPaused: false,
+            distanceKm: 0,
+            elapsedSeconds: 0,
+            lastTickTimestamp: null,
+            lastLat: null,
+            lastLon: null
+        };
+
+        let currentTab = 'tracker';
+        let watchId = null;
+        let timerInterval = null;
+        let wakeLock = null;
+
+        // --- INISIALISASI ---
+        window.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            loadSettings();
+            updateTodayHeader();
+            renderHistory();
+            restoreActiveSessionIfAny();
+            initBackGestures();
+        });
+
+        // --- TEMA TERANG / GELAP ---
+        function initTheme() {
+            const savedTheme = localStorage.getItem(STORAGE_KEY_THEME) || 'dark';
+            applyTheme(savedTheme);
+        }
+
+        function applyTheme(theme) {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (theme === 'light') {
+                html.classList.remove('dark');
+                if (icon) icon.className = 'fa-solid fa-moon text-sm';
+            } else {
+                html.classList.add('dark');
+                if (icon) icon.className = 'fa-solid fa-sun text-sm';
+            }
+            localStorage.setItem(STORAGE_KEY_THEME, theme);
+        }
+
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const nextTheme = isDark ? 'light' : 'dark';
+            applyTheme(nextTheme);
+            showToast(nextTheme === 'light' ? 'Mode Terang aktif' : 'Mode Gelap aktif', 'info');
+        }
+
+        // --- GESTURE KEMBALI (SWIPE & HARDWARE BACK BUTTON) ---
+        function initBackGestures() {
+            // 1. Hardware / System Back Button via History API
+            window.addEventListener('popstate', () => {
+                if (handleSubMenuBack()) {
+                    // Dorong kembali state agar tombol back berikutnya tetap tertangkap
+                    history.pushState({ subMenuOpen: true }, '');
+                }
+            });
+
+            // 2. Touch Swipe Gestures
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            document.addEventListener('touchstart', (e) => {
+                if (e.touches.length !== 1) return;
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }, { passive: true });
+
+            document.addEventListener('touchend', (e) => {
+                if (e.changedTouches.length !== 1) return;
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                const dy = e.changedTouches[0].clientY - touchStartY;
+
+                // Geser ke kanan (Swipe Right > 75px, dominan horizontal) untuk kembali dari sub-menu
+                if (dx > 75 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    if (!document.getElementById('settings-modal').classList.contains('hidden')) {
+                        toggleSettingsModal();
+                        return;
+                    }
+                    if (!document.getElementById('custom-dialog').classList.contains('hidden')) {
+                        closeCustomDialog();
+                        return;
+                    }
+                    if (!document.getElementById('fs').classList.contains('hidden')) {
+                        closeFull();
+                        return;
+                    }
+                    if (!document.getElementById('income-form-card').classList.contains('hidden')) {
+                        cancelFinish();
+                        return;
+                    }
+                    if (!document.getElementById('result-analysis-card').classList.contains('hidden')) {
+                        resetForNewTrip();
+                        return;
+                    }
+                    if (currentTab === 'history') {
+                        switchTab('tracker');
+                        return;
+                    }
+                }
+
+                // Geser ke bawah (Swipe Down > 80px) pada Modal Pengaturan untuk menutup
+                if (dy > 80 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+                    if (!document.getElementById('settings-modal').classList.contains('hidden')) {
+                        toggleSettingsModal();
+                    }
+                }
+            }, { passive: true });
+        }
+
+        function pushSubMenuHistory() {
+            if (!window.history.state || !window.history.state.subMenuOpen) {
+                window.history.pushState({ subMenuOpen: true }, '');
+            }
+        }
+
+        function handleSubMenuBack() {
+            if (!document.getElementById('custom-dialog').classList.contains('hidden')) {
+                closeCustomDialog();
+                return true;
+            }
+            if (!document.getElementById('settings-modal').classList.contains('hidden')) {
+                toggleSettingsModal();
+                return true;
+            }
+            if (!document.getElementById('fs').classList.contains('hidden')) {
+                closeFull();
+                return true;
+            }
+            if (!document.getElementById('income-form-card').classList.contains('hidden')) {
+                cancelFinish();
+                return true;
+            }
+            if (!document.getElementById('result-analysis-card').classList.contains('hidden')) {
+                resetForNewTrip();
+                return true;
+            }
+            if (currentTab === 'history') {
+                switchTab('tracker');
+                return true;
+            }
+            return false;
+        }
+
+        function localDate() {
+            const d = new Date();
+            return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        }
+
+        function updateTodayHeader() {
+            const now = new Date();
+            const options = { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' };
+            document.getElementById('today-date').innerText = now.toLocaleDateString('id-ID', options);
+        }
+
+        // --- NAVIGASI TAB ---
+        function switchTab(tab) {
+            currentTab = tab;
+            const viewTracker = document.getElementById('view-tracker');
+            const viewHistory = document.getElementById('view-history');
+            const navTracker = document.getElementById('nav-tracker');
+            const navHistory = document.getElementById('nav-history');
+
+            const activeCls = 'py-2.5 rounded-2xl bg-grab/15 text-grab-dark dark:text-grab font-extrabold text-xs flex flex-col items-center justify-center gap-1 transition';
+            const inactiveCls = 'py-2.5 rounded-2xl text-slate-500 hover:text-slate-800 dark:text-gray-400 dark:hover:text-gray-200 font-bold text-xs flex flex-col items-center justify-center gap-1 transition';
+
+            if (tab === 'tracker') {
+                viewTracker.classList.remove('hidden');
+                viewHistory.classList.add('hidden');
+                navTracker.className = activeCls;
+                navHistory.className = inactiveCls;
+            } else {
+                viewTracker.classList.add('hidden');
+                viewHistory.classList.remove('hidden');
+                navHistory.className = activeCls;
+                navTracker.className = inactiveCls;
+                renderHistory();
+                pushSubMenuHistory();
+            }
+        }
+
+        function toggleManualDrawer() {
+            const panel = document.getElementById('manual-adjust-panel');
+            const icon = document.getElementById('manual-drawer-icon');
+            const isHidden = panel.classList.contains('hidden');
+            if (isHidden) {
+                panel.classList.remove('hidden');
+                icon.classList.add('rotate-180');
+            } else {
+                panel.classList.add('hidden');
+                icon.classList.remove('rotate-180');
+            }
+        }
+
+        // --- UTILITAS FORMATTER & NOTIFIKASI ---
+        function formatRupiah(amount) {
+            const isNeg = amount < 0;
+            const absVal = Math.round(Math.abs(amount));
+            const formatted = new Intl.NumberFormat('id-ID').format(absVal);
+            return (isNeg ? '-Rp ' : 'Rp ') + formatted;
+        }
+
+        function formatDuration(totalSeconds) {
+            const hrs = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            return [hrs, mins, secs].map(v => String(v).padStart(2, '0')).join(':');
+        }
+
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast-box');
+            const icon = document.getElementById('toast-icon');
+            const msg = document.getElementById('toast-msg');
+
+            msg.innerText = message;
+            toast.classList.remove('hidden', 'border-grab', 'border-rose-500', 'border-amber-500');
+            icon.className = 'fa-solid text-base';
+
+            if (type === 'error') {
+                toast.classList.add('border-rose-500');
+                icon.classList.add('fa-circle-exclamation', 'text-rose-500', 'dark:text-rose-400');
+            } else if (type === 'warning') {
+                toast.classList.add('border-amber-500');
+                icon.classList.add('fa-triangle-exclamation', 'text-amber-500', 'dark:text-amber-400');
+            } else {
+                toast.classList.add('border-grab');
+                icon.classList.add('fa-circle-check', 'text-grab');
+            }
+
+            clearTimeout(window._toastTimeout);
+            window._toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        // --- WAKE LOCK ---
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                }
+            } catch (err) {}
+        }
+
+        function releaseWakeLock() {
+            if (wakeLock !== null) {
+                wakeLock.release().catch(() => {});
+                wakeLock = null;
+            }
+        }
+
+        // --- HAVERSINE ---
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        // --- KONTROL PELACAKAN GPS & STOPWATCH ---
+        function startSession() {
+            if (!navigator.geolocation) {
+                showToast('Browser tidak mendukung GPS. Gunakan koreksi manual.', 'warning');
+            }
+
+            sessionState = {
+                isRunning: true,
+                isPaused: false,
+                distanceKm: 0,
+                elapsedSeconds: 0,
+                lastTickTimestamp: Date.now(),
+                lastLat: null,
+                lastLon: null
+            };
+
+            saveActiveSession();
+            updateTrackerUI();
+            startTimerLoop();
+            startGpsTracking();
+            requestWakeLock();
+
+            document.getElementById('income-form-card').classList.add('hidden');
+            document.getElementById('result-analysis-card').classList.add('hidden');
+            showToast('Sesi dimulai! GPS aktif melacak rute.', 'info');
+        }
+
+        function startTimerLoop() {
+            clearInterval(timerInterval);
+            sessionState.lastTickTimestamp = Date.now();
+            timerInterval = setInterval(() => {
+                if (!sessionState.isRunning || sessionState.isPaused) return;
+                const now = Date.now();
+                const deltaSec = Math.floor((now - sessionState.lastTickTimestamp) / 1000);
+                if (deltaSec >= 1) {
+                    sessionState.elapsedSeconds += deltaSec;
+                    sessionState.lastTickTimestamp = now;
+                    updateLiveMetrics();
+                    saveActiveSession();
+                }
+            }, 1000);
+        }
+
+        function startGpsTracking() {
+            if (!navigator.geolocation) return;
+            stopGpsTracking();
+
+            setGpsStatus('searching', 'Mencari satelit GPS...', '-');
+
+            watchId = navigator.geolocation.watchPosition(
+                (pos) => {
+                    if (!sessionState.isRunning || sessionState.isPaused) return;
+
+                    const { latitude, longitude, accuracy } = pos.coords;
+                    const accRounded = Math.round(accuracy);
+
+                    if (accuracy > 65) {
+                        setGpsStatus('weak', 'Sinyal GPS lemah', `±${accRounded}m`);
+                        return;
+                    }
+
+                    setGpsStatus('active', 'GPS Aktif • Melacak', `±${accRounded}m`);
+
+                    if (sessionState.lastLat === null) {
+                        sessionState.lastLat = latitude;
+                        sessionState.lastLon = longitude;
+                        return;
+                    }
+                    const dist = haversineKm(sessionState.lastLat, sessionState.lastLon, latitude, longitude);
+                    if (dist < 0.008) return;
+                    if (dist < 1.0) {
+                        sessionState.distanceKm += dist;
+                        updateLiveMetrics();
+                        saveActiveSession();
+                    }
+                    sessionState.lastLat = latitude;
+                    sessionState.lastLon = longitude;
+                },
+                (err) => {
+                    let msg = 'Sinyal GPS terganggu';
+                    if (err.code === 1) msg = 'Izin lokasi ditolak!';
+                    setGpsStatus('error', msg, 'Error');
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        }
+
+        function stopGpsTracking() {
+            if (watchId !== null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+        }
+
+        function setGpsStatus(state, text, accText) {
+            const dot = document.getElementById('gps-dot');
+            const label = document.getElementById('gps-status-text');
+            const acc = document.getElementById('gps-accuracy');
+
+            label.innerText = text;
+            acc.innerText = accText;
+            dot.className = 'relative w-2.5 h-2.5 rounded-full shrink-0';
+
+            if (state === 'active') {
+                dot.classList.add('bg-grab', 'gps-pulse');
+            } else if (state === 'searching' || state === 'weak') {
+                dot.classList.add('bg-amber-400');
+            } else if (state === 'error') {
+                dot.classList.add('bg-rose-500');
+            } else {
+                dot.classList.add('bg-slate-400', 'dark:bg-gray-500');
+            }
+        }
+
+        function togglePause() {
+            if (!sessionState.isRunning) return;
+            sessionState.isPaused = !sessionState.isPaused;
+
+            const btn = document.getElementById('btn-pause');
+            const icon = document.getElementById('pause-icon');
+            const text = document.getElementById('pause-text');
+
+            if (sessionState.isPaused) {
+                sessionState.lastLat = null;
+                sessionState.lastLon = null;
+                icon.className = 'fa-solid fa-play text-lg';
+                text.innerText = 'Lanjut';
+                btn.className = 'col-span-1 py-4 px-3 rounded-2xl bg-grab/20 border-2 border-grab/60 text-grab-dark dark:text-grab font-extrabold text-sm flex flex-col items-center justify-center gap-1 active:scale-95 transition';
+                setGpsStatus('paused', 'Dijeda (Istirahat)', 'Jeda');
+                showToast('Pelacakan dijeda.', 'warning');
+            } else {
+                sessionState.lastTickTimestamp = Date.now();
+                icon.className = 'fa-solid fa-pause text-lg';
+                text.innerText = 'Jeda';
+                btn.className = 'col-span-1 py-4 px-3 rounded-2xl bg-amber-500/15 border-2 border-amber-500/50 text-amber-600 dark:text-amber-300 font-extrabold text-sm flex flex-col items-center justify-center gap-1 active:scale-95 transition';
+                startGpsTracking();
+                showToast('Pelacakan dilanjutkan!', 'info');
+            }
+            saveActiveSession();
+        }
+
+        function adjustDistance(deltaKm) {
+            sessionState.distanceKm = Math.max(0, sessionState.distanceKm + deltaKm);
+            updateLiveMetrics();
+            saveActiveSession();
+        }
+
+        function openOdometerPrompt() {
+            const dialog = document.getElementById('custom-dialog');
+            const title = document.getElementById('dialog-title');
+            const desc = document.getElementById('dialog-desc');
+            const input = document.getElementById('dialog-input');
+            const confirmBtn = document.getElementById('dialog-confirm-btn');
+
+            title.innerText = 'Koreksi Manual Jarak (KM)';
+            desc.innerText = 'Masukkan angka jarak tempuh sesuai odometer motor:';
+            input.classList.remove('hidden');
+            input.value = sessionState.distanceKm.toFixed(2);
+
+            confirmBtn.onclick = () => {
+                const val = parseFloat(input.value);
+                if (!isNaN(val) && val >= 0) {
+                    sessionState.distanceKm = val;
+                    updateLiveMetrics();
+                    saveActiveSession();
+                    showToast(`Jarak diubah ke ${val.toFixed(2)} km`, 'info');
+                }
+                closeCustomDialog();
+            };
+
+            dialog.classList.remove('hidden');
+            pushSubMenuHistory();
+            input.focus();
+        }
+
+        // Kecepatan saat ini: perubahan jarak dalam ±6 detik terakhir
+        let speedSamples = [];
+        function currentSpeed() {
+            if (!sessionState.isRunning || sessionState.isPaused) { speedSamples = []; return 0; }
+            // di APK: pakai kecepatan langsung dari GPS
+            if (window.gpsSpeed !== undefined) return window.gpsSpeed;
+            const now = Date.now(), km = sessionState.distanceKm;
+            const last = speedSamples[speedSamples.length - 1];
+            // lompatan tidak wajar (koreksi manual / reset): mulai ulang
+            if (last && (km < last.km || km - last.km > 0.05 + (now - last.t) / 3600000 * 150)) speedSamples = [];
+            speedSamples.push({ t: now, km });
+            while (speedSamples.length > 2 && now - speedSamples[1].t >= 12000) speedSamples.shift();
+            const dt = now - speedSamples[0].t;
+            return dt < 2000 ? 0 : (km - speedSamples[0].km) / (dt / 3600000);
+        }
+
+        function updateLiveMetrics() {
+            document.getElementById('display-km').innerText = sessionState.distanceKm.toFixed(2);
+            document.getElementById('display-timer').innerText = formatDuration(sessionState.elapsedSeconds);
+            document.getElementById('live-cost').innerText = formatRupiah(sessionState.distanceKm * settings.costPerKm);
+
+            document.getElementById('display-speed').innerText = Math.round(currentSpeed());
+        }
+
+        function updateTrackerUI() {
+            const btnStart = document.getElementById('btn-start');
+            const activeControls = document.getElementById('active-controls');
+            const manualWrapper = document.getElementById('manual-adjust-wrapper');
+
+            if (sessionState.isRunning) {
+                btnStart.classList.add('hidden');
+                activeControls.classList.remove('hidden');
+                manualWrapper.classList.remove('hidden');
+            } else {
+                btnStart.classList.remove('hidden');
+                activeControls.classList.add('hidden');
+                manualWrapper.classList.add('hidden');
+                document.getElementById('manual-adjust-panel').classList.add('hidden');
+                setGpsStatus('idle', 'GPS Siap', '-');
+            }
+            updateLiveMetrics();
+        }
+
+        // --- FORM PENDAPATAN & PERHITUNGAN ---
+        function addGrossQuick(amount) {
+            const input = document.getElementById('input-gross');
+            const current = parseFloat(input.value) || 0;
+            input.value = current + amount;
+        }
+
+        function stepOrder(delta) {
+            const input = document.getElementById('input-orders');
+            const current = parseInt(input.value) || 0;
+            input.value = Math.max(0, current + delta);
+        }
+
+        function finishSession() {
+            clearInterval(timerInterval);
+            stopGpsTracking();
+            releaseWakeLock();
+
+            const mins = Math.max(1, Math.round(sessionState.elapsedSeconds / 60));
+            document.getElementById('form-session-meta').innerText = `${sessionState.distanceKm.toFixed(2)} km • ${mins} mnt`;
+            document.getElementById('input-final-km').value = sessionState.distanceKm.toFixed(2);
+            document.getElementById('input-gross').value = '';
+            document.getElementById('input-orders').value = '1';
+
+            document.getElementById('tracker-card').classList.add('hidden');
+            document.getElementById('income-form-card').classList.remove('hidden');
+            pushSubMenuHistory();
+            applyModeToForm();
+            if (tripMode === 'narik') document.getElementById('input-gross').focus();
+        }
+
+        function cancelFinish() {
+            document.getElementById('income-form-card').classList.add('hidden');
+            document.getElementById('tracker-card').classList.remove('hidden');
+            if (sessionState.isRunning && !sessionState.isPaused) {
+                startTimerLoop();
+                startGpsTracking();
+                requestWakeLock();
+            }
+        }
+
+        function calculateAndSave() {
+            const personal = tripMode === 'pribadi';
+            const grossInput = personal ? 0 : parseFloat(document.getElementById('input-gross').value);
+            if (isNaN(grossInput) || grossInput < 0) {
+                showToast('Masukkan nominal pendapatan kotor!', 'error');
+                return;
+            }
+
+            const finalKm = Math.max(0, parseFloat(document.getElementById('input-final-km').value) || sessionState.distanceKm);
+            const ordersCount = personal ? 0 : Math.max(0, parseInt(document.getElementById('input-orders').value) || 0);
+            const durationSec = Math.max(60, sessionState.elapsedSeconds);
+
+            const opCost = Math.round(finalKm * settings.costPerKm);
+            const netProfit = grossInput - opCost;
+
+            const netPerKm = finalKm > 0 ? Math.round(netProfit / finalKm) : netProfit;
+            const hours = durationSec / 3600;
+            const netPerHour = Math.round(netProfit / hours);
+
+            const record = {
+                id: Date.now(),
+                mode: tripMode,
+                timestamp: new Date().toISOString(),
+                dateStr: localDate(),
+                distanceKm: Number(finalKm.toFixed(2)),
+                durationSec: sessionState.elapsedSeconds,
+                orders: ordersCount,
+                grossIncome: grossInput,
+                costPerKm: settings.costPerKm,
+                opCost: opCost,
+                netProfit: netProfit,
+                netPerKm: netPerKm,
+                netPerHour: netPerHour
+            };
+
+            const history = getHistory();
+            history.unshift(record);
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+
+            localStorage.removeItem(STORAGE_KEY_ACTIVE);
+            sessionState = {
+                isRunning: false,
+                isPaused: false,
+                distanceKm: 0,
+                elapsedSeconds: 0,
+                lastTickTimestamp: null,
+                lastLat: null,
+                lastLon: null
+            };
+
+            if (personal) {
+                document.getElementById('income-form-card').classList.add('hidden');
+                resetForNewTrip();
+            } else renderAnalysisResult(record);
+            renderHistory();
+            showToast('Tersimpan ke riwayat harian!', 'info');
+            updateModeUI();
+        }
+
+        function renderAnalysisResult(rec) {
+            document.getElementById('income-form-card').classList.add('hidden');
+            document.getElementById('result-analysis-card').classList.remove('hidden');
+            pushSubMenuHistory();
+
+            const netEl = document.getElementById('res-net-profit');
+            netEl.innerText = formatRupiah(rec.netProfit);
+            netEl.className = rec.netProfit >= 0 ? 'text-4xl font-extrabold text-grab font-mono tracking-tight' : 'text-4xl font-extrabold text-rose-500 font-mono tracking-tight';
+
+            const badge = document.getElementById('viability-badge');
+            const note = document.getElementById('res-viability-note');
+            const isViable = rec.netPerKm >= settings.targetNetPerKm && rec.netProfit > 0;
+
+            if (rec.netProfit <= 0) {
+                badge.innerText = 'RUGI OPERASIONAL';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-500/40';
+                note.innerText = 'Pendapatan belum menutup modal bensin & servis.';
+            } else if (isViable) {
+                badge.innerText = 'SANGAT LAYAK';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-grab/20 text-grab-dark dark:text-grab border border-grab/40';
+                note.innerText = `Melewati target minimal ${formatRupiah(settings.targetNetPerKm)}/km.`;
+            } else {
+                badge.innerText = 'MARGIN TIPIS';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/40';
+                note.innerText = `Di bawah target ${formatRupiah(settings.targetNetPerKm)}/km.`;
+            }
+
+            const mins = Math.round(rec.durationSec / 60);
+            document.getElementById('res-gross').innerText = formatRupiah(rec.grossIncome);
+            document.getElementById('res-dist-time').innerText = `${rec.distanceKm.toFixed(2)} km • ${mins} mnt`;
+            document.getElementById('res-rate-label').innerText = formatRupiah(rec.costPerKm);
+            document.getElementById('res-op-cost').innerText = `- ${formatRupiah(rec.opCost)}`;
+            document.getElementById('res-per-km').innerText = `${formatRupiah(rec.netPerKm)}/km`;
+            document.getElementById('res-per-hour').innerText = `${formatRupiah(rec.netPerHour)}/jam`;
+        }
+
+        function resetForNewTrip() {
+            document.getElementById('result-analysis-card').classList.add('hidden');
+            document.getElementById('tracker-card').classList.remove('hidden');
+            updateTrackerUI();
+        }
+
+        // --- PEMULIHAN SESI AKTIF ---
+        function saveActiveSession() {
+            if (sessionState.isRunning) {
+                localStorage.setItem(STORAGE_KEY_ACTIVE, JSON.stringify(sessionState));
+            }
+        }
+
+        function restoreActiveSessionIfAny() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_ACTIVE);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                if (saved && saved.isRunning) {
+                    sessionState = saved;
+                    sessionState.lastLat = null;
+                    sessionState.lastLon = null;
+                    updateTrackerUI();
+                    if (!sessionState.isPaused) {
+                        startTimerLoop();
+                        startGpsTracking();
+                    } else {
+                        setGpsStatus('paused', 'Dijeda', 'Jeda');
+                    }
+                    showToast('Sesi perjalanan dipulihkan.', 'info');
+                }
+            } catch (e) {}
+        }
+
+        // --- RIWAYAT & REKAP ---
+        function getHistory() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY_HISTORY)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function renderHistory() {
+            const history = getHistory();
+            const todayIso = localDate();
+
+            let todayPersonal = 0;
+            let todayNet = 0, todayGross = 0, todayCost = 0, todayKm = 0, todayOrders = 0;
+            history.forEach(item => {
+                if (item.dateStr === todayIso && item.mode === 'pribadi') {
+                    todayPersonal += item.opCost;
+                } else if (item.dateStr === todayIso) {
+                    todayNet += item.netProfit;
+                    todayGross += item.grossIncome;
+                    todayCost += item.opCost;
+                    todayKm += item.distanceKm;
+                    todayOrders += (item.orders || 0);
+                }
+            });
+
+            document.getElementById('summary-personal').innerText = formatRupiah(todayPersonal);
+            document.getElementById('summary-net').innerText = formatRupiah(todayNet);
+            document.getElementById('summary-net-mini').innerText = formatRupiah(todayNet);
+            document.getElementById('summary-gross').innerText = formatRupiah(todayGross);
+            document.getElementById('summary-cost').innerText = formatRupiah(todayCost);
+            document.getElementById('summary-km').innerText = todayKm.toFixed(1);
+            document.getElementById('summary-km-mini').innerText = todayKm.toFixed(1);
+            document.getElementById('summary-orders').innerText = todayOrders;
+            document.getElementById('summary-orders-mini').innerText = todayOrders;
+
+            const listEl = document.getElementById('history-list');
+            if (history.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-10 text-slate-400 dark:text-gray-500 text-xs">
+                        <i class="fa-solid fa-route text-3xl mb-2.5 block opacity-30"></i>
+                        Belum ada catatan perjalanan.<br>Buka tab <strong>Perjalanan</strong> untuk mulai.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = history.map(item => {
+                const timeObj = new Date(item.timestamp);
+                const timeStr = timeObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                const dateLabel = item.dateStr === todayIso ? 'Hari ini' : timeObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+                const mins = Math.round(item.durationSec / 60);
+                const isGood = item.netPerKm >= settings.targetNetPerKm;
+
+                if (item.mode === 'pribadi') return `
+                    <div class="bg-slate-50 dark:bg-surface-900/90 p-3.5 rounded-2xl border border-slate-200 dark:border-surface-700/80 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-xs font-extrabold">${dateLabel}, ${timeStr} (Pribadi)</p>
+                            <p class="text-xs text-slate-500 dark:text-gray-400">${item.distanceKm.toFixed(2)} km • ${mins} mnt</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm font-bold font-mono">${formatRupiah(item.opCost)}</span>
+                            <button onclick="deleteSingleRecord(${item.id})" class="w-7 h-7 rounded-lg bg-slate-200 dark:bg-surface-800" aria-label="Hapus"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
+                        </div>
+                    </div>`;
+
+                return `
+                    <div class="bg-slate-50 dark:bg-surface-900/90 p-3.5 rounded-2xl border border-slate-200 dark:border-surface-700/80 flex items-center justify-between gap-3">
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-extrabold text-slate-900 dark:text-white">${dateLabel}, ${timeStr}</span>
+                                <span class="text-xs px-2 py-0.5 rounded-full font-bold ${isGood ? 'bg-grab/20 text-grab-dark dark:text-grab' : 'bg-amber-500/20 text-amber-600 dark:text-amber-300'}">
+                                    ${formatRupiah(item.netPerKm)}/km
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-600 dark:text-gray-300 font-medium">
+                                ${item.distanceKm.toFixed(2)} km • ${mins} mnt ${item.orders ? `• ${item.orders} ord` : ''}
+                            </p>
+                            <p class="text-[11px] text-slate-400 dark:text-gray-500">
+                                Kotor ${formatRupiah(item.grossIncome)} • Modal ${formatRupiah(item.opCost)}
+                            </p>
+                        </div>
+                        <div class="text-right flex flex-col items-end gap-1.5 shrink-0">
+                            <span class="text-sm font-extrabold font-mono ${item.netProfit >= 0 ? 'text-grab' : 'text-rose-500 dark:text-rose-400'}">
+                                ${formatRupiah(item.netProfit)}
+                            </span>
+                            <button onclick="deleteSingleRecord(${item.id})" class="w-7 h-7 rounded-lg bg-slate-200/80 hover:bg-rose-100 dark:bg-surface-800 dark:hover:bg-rose-950 text-slate-500 dark:text-gray-500 hover:text-rose-500 dark:hover:text-rose-400 flex items-center justify-center transition" aria-label="Hapus">
+                                <i class="fa-solid fa-trash-can text-[11px]"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function deleteSingleRecord(id) {
+            const history = getHistory().filter(item => item.id !== id);
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+            renderHistory();
+            showToast('Catatan dihapus.', 'info');
+        }
+
+        function confirmClearHistory() {
+            const history = getHistory();
+            if (history.length === 0) {
+                showToast('Riwayat sudah kosong.', 'warning');
+                return;
+            }
+            const dialog = document.getElementById('custom-dialog');
+            document.getElementById('dialog-title').innerText = 'Hapus Semua Riwayat?';
+            document.getElementById('dialog-desc').innerText = 'Semua catatan perjalanan yang tersimpan di perangkat ini akan dihapus permanen.';
+            document.getElementById('dialog-input').classList.add('hidden');
+            document.getElementById('dialog-confirm-btn').onclick = () => {
+                localStorage.removeItem(STORAGE_KEY_HISTORY);
+                renderHistory();
+                closeCustomDialog();
+                showToast('Semua riwayat dihapus.', 'info');
+            };
+            dialog.classList.remove('hidden');
+            pushSubMenuHistory();
+        }
+
+        function closeCustomDialog() {
+            document.getElementById('custom-dialog').classList.add('hidden');
+        }
+
+        // --- EKSPOR ---
+        function exportData(format) {
+            const history = getHistory();
+            if (history.length === 0) {
+                showToast('Belum ada data untuk diekspor.', 'warning');
+                return;
+            }
+
+            let content = '';
+            let mimeType = '';
+            const filename = `rekap-ojol-${localDate()}.${format}`;
+
+            if (format === 'json') {
+                content = JSON.stringify(history, null, 2);
+                mimeType = 'application/json';
+            } else {
+                const headers = ['Tanggal', 'Waktu', 'Jarak_KM', 'Durasi_Detik', 'Order', 'Pendapatan_Kotor', 'Modal_Jalan', 'Laba_Bersih', 'Laba_Per_KM', 'Laba_Per_Jam'];
+                const rows = history.map(r => {
+                    const timeStr = new Date(r.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                    return [r.dateStr, timeStr, r.distanceKm, r.durationSec, r.orders, r.grossIncome, r.opCost, r.netProfit, r.netPerKm, r.netPerHour].join(',');
+                });
+                content = [headers.join(','), ...rows].join('\n');
+                mimeType = 'text/csv;charset=utf-8;';
+            }
+
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`File ${filename} diunduh!`, 'info');
+        }
+
+        // --- PENGATURAN ---
+        function loadSettings() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_SETTINGS));
+                if (saved) settings = { ...settings, ...saved };
+            } catch (e) {}
+        }
+
+        function toggleSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            const isHidden = modal.classList.contains('hidden');
+            if (isHidden) {
+                document.getElementById('setting-cost-km').value = settings.costPerKm;
+                document.getElementById('setting-target-km').value = settings.targetNetPerKm;
+                modal.classList.remove('hidden');
+                pushSubMenuHistory();
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function saveSettings() {
+            const cost = parseFloat(document.getElementById('setting-cost-km').value);
+            const target = parseFloat(document.getElementById('setting-target-km').value);
+
+            if (!isNaN(cost) && cost >= 0) settings.costPerKm = cost;
+            if (!isNaN(target) && target >= 0) settings.targetNetPerKm = target;
+
+            localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+            toggleSettingsModal();
+            updateLiveMetrics();
+            renderHistory();
+            showToast('Pengaturan disimpan.', 'info');
+        }
+
+        // --- HUD LAYAR PENUH & BRIDGE ANDROID ---
+        let fsT;
+        function fsUpdate() {
+            const t = Math.floor(sessionState.elapsedSeconds || 0);
+            const p = n => String(n).padStart(2, '0');
+            document.getElementById('fs-km').innerText = sessionState.distanceKm.toFixed(2).replace('.', ',');
+            document.getElementById('fs-time').innerText = p(Math.floor(t / 3600)) + ':' + p(Math.floor(t / 60) % 60) + ':' + p(t % 60);
+            document.getElementById('fs-speed').innerText = document.getElementById('display-speed').innerText;
+            document.getElementById('fs-cost').innerText = formatRupiah(sessionState.distanceKm * settings.costPerKm);
+
+            const fsPauseBtn = document.getElementById('fs-btn-pause');
+            const fsPauseIcon = document.getElementById('fs-pause-icon');
+            const fsPauseText = document.getElementById('fs-pause-text');
+            if (fsPauseBtn && fsPauseIcon && fsPauseText) {
+                if (!sessionState.isRunning) {
+                    fsPauseBtn.classList.add('opacity-40', 'pointer-events-none');
+                    fsPauseIcon.className = 'fa-solid fa-pause';
+                    fsPauseText.innerText = 'Jeda';
+                } else {
+                    fsPauseBtn.classList.remove('opacity-40', 'pointer-events-none');
+                    if (sessionState.isPaused) {
+                        fsPauseIcon.className = 'fa-solid fa-play';
+                        fsPauseText.innerText = 'Lanjut';
+                        fsPauseBtn.className = 'col-span-1 py-4 rounded-2xl bg-grab/20 border border-grab/50 text-grab-dark dark:text-grab font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition';
+                    } else {
+                        fsPauseIcon.className = 'fa-solid fa-pause';
+                        fsPauseText.innerText = 'Jeda';
+                        fsPauseBtn.className = 'col-span-1 py-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition';
+                    }
+                }
+            }
+        }
+
+        function openFull() {
+            const fsEl = document.getElementById('fs');
+            fsEl.classList.remove('hidden');
+            fsEl.classList.add('flex');
+            fsUpdate();
+            fsT = setInterval(fsUpdate, 1000);
+            pushSubMenuHistory();
+            if (window.Android) {
+                Android.keepOn(true);
+                if (typeof Android.hideBubble === 'function') Android.hideBubble();
+            }
+        }
+
+        function closeFull() {
+            const fsEl = document.getElementById('fs');
+            fsEl.classList.add('hidden');
+            fsEl.classList.remove('flex');
+            clearInterval(fsT);
+            if (window.Android) {
+                Android.keepOn(false);
+                if (typeof Android.showBubble === 'function') Android.showBubble();
+            }
+        }
+
+        if (window.Android) {
+            const st = () => JSON.parse(Android.getState());
+            const sync = () => {
+                const s = st();
+                if (!s.running) return;
+                sessionState.distanceKm = s.km;
+                sessionState.elapsedSeconds = s.sec;
+                window.gpsSpeed = s.spd;
+                updateLiveMetrics();
+                if (s.paused) setGpsStatus('paused', 'Dijeda (Istirahat)', 'Jeda');
+                else if (s.acc < 0) setGpsStatus('searching', 'Mencari satelit GPS...', '-');
+                else setGpsStatus(s.acc > 40 ? 'weak' : 'active', s.acc > 40 ? 'Sinyal GPS lemah' : 'GPS Latar Belakang', '±' + s.acc + 'm');
+            };
+            startGpsTracking = stopGpsTracking = requestWakeLock = releaseWakeLock = saveActiveSession = () => {};
+            startTimerLoop = () => {
+                clearInterval(timerInterval);
+                timerInterval = setInterval(sync, 1000);
+            };
+            const wrap = (f, after, before) => function (...a) {
+                if (before) before();
+                const r = f.apply(this, a);
+                after();
+                return r;
+            };
+            const begin = wrap(startSession, () => Android.start(settings.costPerKm));
+            startSession = () => { if (Android.ready()) begin(); };
+            togglePause = wrap(togglePause, () => Android.pause(sessionState.isPaused));
+            finishSession = wrap(finishSession, () => {}, () => { sync(); Android.pause(true); });
+            cancelFinish = wrap(cancelFinish, () => Android.pause(sessionState.isPaused));
+            calculateAndSave = wrap(calculateAndSave, () => { if (!sessionState.isRunning) Android.stop(); });
+            adjustDistance = wrap(adjustDistance, () => Android.setKm(sessionState.distanceKm), sync);
+            openOdometerPrompt = wrap(openOdometerPrompt, () => {
+                const b = document.getElementById('dialog-confirm-btn'), f = b.onclick;
+                b.onclick = () => { f(); Android.setKm(sessionState.distanceKm); };
+            });
+            saveSettings = wrap(saveSettings, () => { Android.setRate(settings.costPerKm); updateLiveMetrics(); });
+            restoreActiveSessionIfAny = () => {
+                const s = st();
+                if (!s.running) return;
+                sessionState.isRunning = true;
+                sessionState.isPaused = false;
+                sessionState.distanceKm = s.km;
+                sessionState.elapsedSeconds = s.sec;
+                updateTrackerUI();
+                startTimerLoop();
+                if (s.paused) togglePause();
+            };
+            exportData = (f) => {
+                const h = getHistory();
+                if (!h.length) return showToast('Belum ada data.', 'warning');
+                const k = Object.keys(h[0]);
+                Android.share(f === 'json' ? JSON.stringify(h, null, 2) : [k.join(','), ...h.map(r => k.map(x => r[x]).join(','))].join('\n'));
+            };
+        }
+    
+        // Ketuk 2x untuk masuk / keluar layar penuh (tombol diabaikan)
+        function onDoubleTap(id, action) {
+            let last = 0;
+            document.getElementById(id).addEventListener('click', (e) => {
+                if (e.target.closest('button, input')) { last = 0; return; }
+                const now = Date.now();
+                if (now - last < 350) { last = 0; action(); }
+                else last = now;
+            });
+        }
+        onDoubleTap('tracker-card', openFull);
+        onDoubleTap('fs', closeFull);
+    
+        // Jenis perjalanan: narik atau pribadi (terkunci selama sesi berjalan)
+        var tripMode = localStorage.getItem('tripMode') || 'narik';
+        function updateModeUI() {
+            ['narik', 'pribadi'].forEach(m => {
+                document.getElementById('mode-' + m).className = 'py-2.5 rounded-xl text-sm font-bold ' +
+                    (tripMode === m ? 'bg-grab text-white' : 'text-slate-500 dark:text-gray-400');
+            });
+            document.getElementById('mode-box').classList.toggle('hidden', !!sessionState.isRunning);
+        }
+        function setMode(m) {
+            if (sessionState.isRunning) return;
+            tripMode = m;
+            localStorage.setItem('tripMode', m);
+            updateModeUI();
+        }
+        function applyModeToForm() {
+            const personal = tripMode === 'pribadi';
+            const gross = document.getElementById('input-gross').parentElement.parentElement;
+            const orders = document.getElementById('input-orders').parentElement.parentElement;
+            gross.classList.toggle('hidden', personal);
+            orders.classList.toggle('hidden', personal);
+            orders.parentElement.classList.toggle('grid-cols-2', !personal);
+            const card = document.getElementById('income-form-card');
+            card.querySelector('h2').textContent = personal ? 'Simpan perjalanan' : 'Input pendapatan';
+            card.querySelector('[onclick="calculateAndSave()"]').textContent = personal ? 'Simpan' : 'Hitung & simpan';
+        }
+        const baseTrackerUI = updateTrackerUI;
+        updateTrackerUI = function () { baseTrackerUI(); updateModeUI(); };
+        updateModeUI();
+    
+        // Kalkulator modal tanpa memulai perjalanan
+        function hitungModal() {
+            const km = parseFloat(document.getElementById('calc-km').value.replace(',', '.')) || 0;
+            document.getElementById('calc-result').innerText = formatRupiah(Math.max(0, km) * settings.costPerKm);
+            document.getElementById('calc-rate').innerText = 'Modal (' + formatRupiah(settings.costPerKm) + '/km)';
+        }
+        window.addEventListener('DOMContentLoaded', hitungModal);
+        document.getElementById('calc-km').addEventListener('focus', hitungModal);
+    
+        // Animasi motor hanya bergerak saat motor melaju
+        setInterval(() => {
+            const kec = parseFloat(document.getElementById('display-speed').innerText) || 0;
+            // jarum detik pada durasi
+            const total = sessionState.isRunning ? sessionState.elapsedSeconds : 0;
+            document.querySelectorAll('.jam').forEach(j => {
+                j.querySelector('.detik').style.transform = 'rotate(' + total * 6 + 'deg)';
+                j.querySelector('.menit').style.transform = 'rotate(' + total / 10 + 'deg)';
+                j.querySelector('.isi').setAttribute('stroke-dasharray', (total % 60) + ' 60');
+            });
+            // skala speedometer 0–100 km/jam
+            const p = sessionState.isRunning && !sessionState.isPaused ? Math.min(kec, 100) : 0;
+            document.querySelectorAll('.dial').forEach(d => {
+                d.querySelector('.jarum').style.transform = 'rotate(' + (p * 1.8 - 90) + 'deg)';
+                d.querySelector('.isi').setAttribute('stroke-dasharray', p + ' 100');
+            });
+            document.getElementById('motor').classList.toggle('gas', !!sessionState.isRunning && !sessionState.isPaused && kec > 1);
+        }, 1000);
+    </script>
+</body>
+</html>
